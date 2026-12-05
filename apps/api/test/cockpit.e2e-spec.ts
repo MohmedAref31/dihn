@@ -386,4 +386,86 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
     ].filter((t) => t.recurringStepId === stepRes.body.id);
     expect(activeRespawns).toHaveLength(0);
   });
+
+  it('supports updating and deleting tasks and goals safely', async () => {
+    const goalRes = await request(app.getHttpServer())
+      .post('/goals')
+      .send({ title: 'إطلاق النسخة الأولى', horizon: GoalHorizon.LONG })
+      .expect(201);
+    const goalId = goalRes.body.id as string;
+
+    const dumpRes = await request(app.getHttpServer())
+      .post('/brain-dumps')
+      .send({
+        rawText: 'لازم أجهز العرض التقديمي اليوم، ولازم أراجع البريد اليوم',
+      })
+      .expect(201);
+
+    const initialBoardRes = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const initialBoard = initialBoardRes.body as CockpitBoardDto;
+    const nowId = initialBoard.nowTask!.id;
+    const todayId = initialBoard.todayQueue[0].id;
+
+    // Link TODAY task to Goal
+    await request(app.getHttpServer())
+      .patch(`/tasks/${todayId}`)
+      .send({ goalId })
+      .expect(200);
+
+    // 1. Update NOW task title, entryStep, and estimatedMinutes
+    const updatedTaskRes = await request(app.getHttpServer())
+      .patch(`/tasks/${nowId}`)
+      .send({
+        title: 'تجهيز الشرائح الأساسية',
+        entryStep: 'افتح ملف العرض واكتب العنوان فقط',
+        estimatedMinutes: 25,
+      })
+      .expect(200);
+    expect(updatedTaskRes.body.title).toBe('تجهيز الشرائح الأساسية');
+    expect(updatedTaskRes.body.entryStep).toBe('افتح ملف العرض واكتب العنوان فقط');
+    expect(updatedTaskRes.body.estimatedMinutes).toBe(25);
+
+    // 2. Start focus session on NOW task, then DELETE NOW task -> session closes & TODAY auto-promotes
+    await request(app.getHttpServer())
+      .post('/focus/sessions/start')
+      .send({ taskId: nowId, mode: FocusSessionMode.TIMED, plannedSeconds: 900 })
+      .expect(201);
+
+    const deleteTaskRes = await request(app.getHttpServer())
+      .delete(`/tasks/${nowId}`)
+      .expect(200);
+    expect(deleteTaskRes.body).toEqual({ deleted: true });
+
+    const statsAfterDelete = await request(app.getHttpServer()).get('/focus/stats').expect(200);
+    expect((statsAfterDelete.body as FocusStatsDto).activeSession).toBeNull();
+
+    const boardAfterTaskDeleteRes = await request(app.getHttpServer())
+      .get('/tasks/board')
+      .expect(200);
+    const boardAfterTaskDelete = boardAfterTaskDeleteRes.body as CockpitBoardDto;
+    expect(boardAfterTaskDelete.nowTask?.id).toBe(todayId);
+    expect(boardAfterTaskDelete.todayQueue).toHaveLength(0);
+    expect(dumpRes.body.createdTasks.length).toBeGreaterThanOrEqual(2);
+
+    // 3. Update Goal title and horizon
+    const updatedGoalRes = await request(app.getHttpServer())
+      .patch(`/goals/${goalId}`)
+      .send({ title: 'إطلاق النسخة التجريبية', horizon: GoalHorizon.SHORT })
+      .expect(200);
+    expect(updatedGoalRes.body.title).toBe('إطلاق النسخة التجريبية');
+    expect(updatedGoalRes.body.horizon).toBe(GoalHorizon.SHORT);
+
+    // 4. Delete Goal -> removed from board while linked task stays intact with goalId === null
+    const deleteGoalRes = await request(app.getHttpServer())
+      .delete(`/goals/${goalId}`)
+      .expect(200);
+    expect(deleteGoalRes.body).toEqual({ deleted: true });
+
+    const finalBoardRes = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const finalBoard = finalBoardRes.body as CockpitBoardDto;
+    expect(finalBoard.goals.spotlight).toHaveLength(0);
+    expect(finalBoard.goals.paused).toHaveLength(0);
+    expect(finalBoard.nowTask?.id).toBe(todayId);
+    expect(finalBoard.nowTask?.goalId).toBeNull();
+  });
 });

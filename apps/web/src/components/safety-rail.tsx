@@ -33,6 +33,16 @@ interface Props {
   onGoalNextStep: (goalId: string) => Promise<void>;
   onSwapGoalToSpotlight: (pausedGoalId: string, spotlightGoalId?: string) => Promise<void>;
   onCompleteGoal: (goalId: string) => Promise<void>;
+  onUpdateTask: (
+    taskId: string,
+    payload: { title: string; entryStep: string; estimatedMinutes: number },
+  ) => Promise<void>;
+  onDeleteTask: (taskId: string) => Promise<void>;
+  onUpdateGoal: (
+    goalId: string,
+    payload: { title: string; horizon: GoalHorizon; targetAt?: string | null },
+  ) => Promise<void>;
+  onDeleteGoal: (goalId: string) => Promise<void>;
   onCreateRecurringStep: (
     goalId: string,
     title: string,
@@ -44,6 +54,16 @@ interface Props {
     isActive: boolean,
   ) => Promise<void>;
   onDeleteRecurringStep: (goalId: string, stepId: string) => Promise<void>;
+}
+
+function toLocalDateTimeInputValue(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours(),
+  )}:${pad(d.getMinutes())}`;
 }
 
 export function SafetyRail({
@@ -61,6 +81,10 @@ export function SafetyRail({
   onGoalNextStep,
   onSwapGoalToSpotlight,
   onCompleteGoal,
+  onUpdateTask,
+  onDeleteTask,
+  onUpdateGoal,
+  onDeleteGoal,
   onCreateRecurringStep,
   onToggleRecurringStep,
   onDeleteRecurringStep,
@@ -164,6 +188,280 @@ export function SafetyRail({
     }
   };
 
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editTaskTitle, setEditTaskTitle] = useState('');
+  const [editTaskEntryStep, setEditTaskEntryStep] = useState('');
+  const [editTaskMinutes, setEditTaskMinutes] = useState('5');
+  const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(null);
+  const [busyTaskActionId, setBusyTaskActionId] = useState<string | null>(null);
+
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [editGoalTitle, setEditGoalTitle] = useState('');
+  const [editGoalHorizon, setEditGoalHorizon] = useState<GoalHorizon>(GoalHorizon.LONG);
+  const [editGoalTarget, setEditGoalTarget] = useState('');
+  const [confirmDeleteGoalId, setConfirmDeleteGoalId] = useState<string | null>(null);
+  const [busyGoalActionId, setBusyGoalActionId] = useState<string | null>(null);
+
+  const startEditingTask = (task: TaskDto) => {
+    setConfirmDeleteTaskId(null);
+    if (editingTaskId === task.id) {
+      setEditingTaskId(null);
+      return;
+    }
+    setEditingTaskId(task.id);
+    setEditTaskTitle(task.title);
+    setEditTaskEntryStep(task.entryStep);
+    setEditTaskMinutes(String(task.estimatedMinutes));
+  };
+
+  const submitTaskEdit = async (e: FormEvent, taskId: string) => {
+    e.preventDefault();
+    const title = editTaskTitle.trim();
+    const entryStep = editTaskEntryStep.trim();
+    if (!title || !entryStep) return;
+    const parsedMin = Math.min(240, Math.max(1, Number(editTaskMinutes) || 5));
+    setBusyTaskActionId(taskId);
+    try {
+      await onUpdateTask(taskId, {
+        title,
+        entryStep,
+        estimatedMinutes: parsedMin,
+      });
+      setEditingTaskId(null);
+    } finally {
+      setBusyTaskActionId(null);
+    }
+  };
+
+  const confirmAndDeleteTask = async (taskId: string) => {
+    setBusyTaskActionId(taskId);
+    try {
+      await onDeleteTask(taskId);
+      setConfirmDeleteTaskId(null);
+    } finally {
+      setBusyTaskActionId(null);
+    }
+  };
+
+  const renderTaskInlineControls = (task: TaskDto) => {
+    if (confirmDeleteTaskId === task.id) {
+      return (
+        <div className="mt-2 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-[#E6DDE1]">حذف هذه المهمة نهائياً؟</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={busyTaskActionId === task.id}
+              onClick={() => confirmAndDeleteTask(task.id)}
+              className="px-2 py-0.5 rounded bg-[#E12D48] hover:bg-[#C8233C] text-white font-semibold disabled:opacity-50"
+            >
+              تأكيد
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteTaskId(null)}
+              className="px-2 py-0.5 rounded bg-white/[0.06] text-[#D8CFD3]"
+            >
+              إلغاء
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (editingTaskId !== task.id) return null;
+
+    return (
+      <form
+        onSubmit={(e) => submitTaskEdit(e, task.id)}
+        className="mt-2 pt-2 border-t border-white/[0.06] space-y-2"
+      >
+        <input
+          type="text"
+          value={editTaskTitle}
+          onChange={(e) => setEditTaskTitle(e.target.value)}
+          placeholder="عنوان المهمة"
+          className="w-full bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-lg px-2.5 py-1.5 text-xs text-[#F4EFF1] outline-none"
+        />
+        <input
+          type="text"
+          value={editTaskEntryStep}
+          onChange={(e) => setEditTaskEntryStep(e.target.value)}
+          placeholder="خطوة البداية (دقيقتان)"
+          className="w-full bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-lg px-2.5 py-1.5 text-[11px] text-[#ECE5E8] outline-none"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#B8AEB3]">
+            <span>المدة (د):</span>
+            <input
+              type="number"
+              min={1}
+              max={240}
+              value={editTaskMinutes}
+              onChange={(e) => setEditTaskMinutes(e.target.value)}
+              className="w-16 bg-[#121012] border border-white/10 rounded-lg px-2 py-1 text-xs text-[#F4EFF1] tabular-nums outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEditingTaskId(null)}
+              className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] text-[#D8CFD3]"
+            >
+              إلغاء
+            </button>
+            <button
+              type="submit"
+              disabled={
+                busyTaskActionId === task.id ||
+                !editTaskTitle.trim() ||
+                !editTaskEntryStep.trim()
+              }
+              className="text-[11px] px-2.5 py-1 rounded-lg bg-[#E12D48] hover:bg-[#C8233C] text-white font-medium disabled:opacity-50"
+            >
+              حفظ
+            </button>
+          </div>
+        </div>
+      </form>
+    );
+  };
+
+  const startEditingGoal = (goal: GoalDto) => {
+    setConfirmDeleteGoalId(null);
+    if (editingGoalId === goal.id) {
+      setEditingGoalId(null);
+      return;
+    }
+    setEditingGoalId(goal.id);
+    setEditGoalTitle(goal.title);
+    setEditGoalHorizon(goal.horizon);
+    setEditGoalTarget(toLocalDateTimeInputValue(goal.targetAt));
+  };
+
+  const submitGoalEdit = async (e: FormEvent, goalId: string) => {
+    e.preventDefault();
+    const title = editGoalTitle.trim();
+    if (!title) return;
+    const targetIso =
+      editGoalHorizon === GoalHorizon.SHORT && editGoalTarget
+        ? new Date(editGoalTarget).toISOString()
+        : null;
+    setBusyGoalActionId(goalId);
+    try {
+      await onUpdateGoal(goalId, {
+        title,
+        horizon: editGoalHorizon,
+        targetAt: targetIso,
+      });
+      setEditingGoalId(null);
+    } finally {
+      setBusyGoalActionId(null);
+    }
+  };
+
+  const confirmAndDeleteGoal = async (goalId: string) => {
+    setBusyGoalActionId(goalId);
+    try {
+      await onDeleteGoal(goalId);
+      setConfirmDeleteGoalId(null);
+    } finally {
+      setBusyGoalActionId(null);
+    }
+  };
+
+  const renderGoalEditAndDeleteControls = (goal: GoalDto) => {
+    if (confirmDeleteGoalId === goal.id) {
+      return (
+        <div className="mt-2 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-[#E6DDE1]">حذف هذا الهدف؟ (ستبقى مهامه مرتبطةً بك)</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={busyGoalActionId === goal.id}
+              onClick={() => confirmAndDeleteGoal(goal.id)}
+              className="px-2 py-0.5 rounded bg-[#E12D48] hover:bg-[#C8233C] text-white font-semibold disabled:opacity-50"
+            >
+              تأكيد
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteGoalId(null)}
+              className="px-2 py-0.5 rounded bg-white/[0.06] text-[#D8CFD3]"
+            >
+              إلغاء
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (editingGoalId !== goal.id) return null;
+
+    return (
+      <form
+        onSubmit={(e) => submitGoalEdit(e, goal.id)}
+        className="mt-2 pt-2 border-t border-white/[0.06] space-y-2"
+      >
+        <input
+          type="text"
+          value={editGoalTitle}
+          onChange={(e) => setEditGoalTitle(e.target.value)}
+          placeholder="عنوان الهدف"
+          className="w-full bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-lg px-2.5 py-1.5 text-xs text-[#F4EFF1] outline-none"
+        />
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setEditGoalHorizon(GoalHorizon.LONG)}
+            className={`px-2 py-0.5 rounded border ${
+              editGoalHorizon === GoalHorizon.LONG
+                ? 'border-[#E12D48]/50 bg-[#E12D48]/15 text-[#FDA4AF]'
+                : 'border-white/10 text-[#9E9398]'
+            }`}
+          >
+            ممتد
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditGoalHorizon(GoalHorizon.SHORT)}
+            className={`px-2 py-0.5 rounded border ${
+              editGoalHorizon === GoalHorizon.SHORT
+                ? 'border-[#E12D48]/50 bg-[#E12D48]/15 text-[#FDA4AF]'
+                : 'border-white/10 text-[#9E9398]'
+            }`}
+          >
+            قصير
+          </button>
+          {editGoalHorizon === GoalHorizon.SHORT ? (
+            <input
+              type="datetime-local"
+              value={editGoalTarget}
+              onChange={(e) => setEditGoalTarget(e.target.value)}
+              className="bg-[#121012] border border-white/10 rounded px-2 py-0.5 text-[11px] text-[#D8CFD3]"
+            />
+          ) : null}
+        </div>
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setEditingGoalId(null)}
+            className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] text-[#D8CFD3]"
+          >
+            إلغاء
+          </button>
+          <button
+            type="submit"
+            disabled={busyGoalActionId === goal.id || !editGoalTitle.trim()}
+            className="text-[11px] px-2.5 py-1 rounded-lg bg-[#E12D48] hover:bg-[#C8233C] text-white font-medium disabled:opacity-50"
+          >
+            حفظ
+          </button>
+        </div>
+      </form>
+    );
+  };
+
   return (
     <aside
       className={`safety-rail rounded-3xl p-5 sm:p-6 space-y-6 smooth-t ${
@@ -263,31 +561,55 @@ export function SafetyRail({
               board.todayQueue.map((task) => (
                 <div
                   key={task.id}
-                  className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl hover:bg-white/[0.04] smooth-t"
+                  className="py-2.5 px-3 rounded-xl hover:bg-white/[0.04] smooth-t"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#E12D48] shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-sm text-[#ECE5E8] truncate flex items-center gap-1.5">
-                        <span className="truncate">{task.title}</span>
-                        {task.isRecurring ? (
-                          <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.06] text-[#FDA4AF]">
-                            ↻ يومي
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="text-[11px] text-[#847A7F]">
-                        {task.estimatedMinutes} د{task.goalTitle ? ` • ${task.goalTitle}` : ''}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E12D48] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm text-[#ECE5E8] truncate flex items-center gap-1.5">
+                          <span className="truncate">{task.title}</span>
+                          {task.isRecurring ? (
+                            <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.06] text-[#FDA4AF]">
+                              ↻ يومي
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-[11px] text-[#847A7F]">
+                          {task.estimatedMinutes} د{task.goalTitle ? ` • ${task.goalTitle}` : ''}
+                        </div>
                       </div>
                     </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onPromoteTaskToNow(task)}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-[#E12D48]/25 hover:text-[#FDA4AF] text-[#C8BFC3] smooth-t"
+                      >
+                        الآن
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditingTask(task)}
+                        className="text-[11px] px-2 py-1 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
+                      >
+                        تعديل
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTaskId(null);
+                          setConfirmDeleteTaskId((prev) =>
+                            prev === task.id ? null : task.id,
+                          );
+                        }}
+                        className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
+                      >
+                        حذف
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onPromoteTaskToNow(task)}
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-[#E12D48]/25 hover:text-[#FDA4AF] text-[#C8BFC3] shrink-0 smooth-t"
-                  >
-                    الآن
-                  </button>
+                  {renderTaskInlineControls(task)}
                 </div>
               ))
             )}
@@ -370,14 +692,36 @@ export function SafetyRail({
                           {g.completedStepsCount} خطوات منجزة
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onCompleteGoal(g.id)}
-                        className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#5EEAD4] hover:bg-white/[0.04]"
-                      >
-                        اكتمل ✓
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onCompleteGoal(g.id)}
+                          className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#5EEAD4] hover:bg-white/[0.04]"
+                        >
+                          اكتمل ✓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEditingGoal(g)}
+                          className="text-[11px] px-2 py-1 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
+                        >
+                          تعديل
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingGoalId(null);
+                            setConfirmDeleteGoalId((prev) =>
+                              prev === g.id ? null : g.id,
+                            );
+                          }}
+                          className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
+                        >
+                          حذف
+                        </button>
+                      </div>
                     </div>
+                    {renderGoalEditAndDeleteControls(g)}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -507,26 +851,48 @@ export function SafetyRail({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-[#C8BFC3] truncate">{pg.title}</span>
-                      {board.goals.spotlight.length < 3 ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {board.goals.spotlight.length < 3 ? (
+                          <button
+                            type="button"
+                            onClick={() => onSwapGoalToSpotlight(pg.id)}
+                            className="text-[11px] text-[#FDA4AF] hover:underline"
+                          >
+                            تفعيل
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSwapTargetForGoal((prev) => (prev === pg.id ? null : pg.id))
+                            }
+                            className="text-[11px] text-[#FDA4AF] hover:underline"
+                          >
+                            بدّل مع هدف حالي
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onSwapGoalToSpotlight(pg.id)}
-                          className="text-[11px] text-[#FDA4AF] hover:underline shrink-0"
+                          onClick={() => startEditingGoal(pg)}
+                          className="text-[11px] px-1.5 py-0.5 rounded text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
                         >
-                          تفعيل
+                          تعديل
                         </button>
-                      ) : (
                         <button
                           type="button"
-                          onClick={() =>
-                            setSwapTargetForGoal((prev) => (prev === pg.id ? null : pg.id))
-                          }
-                          className="text-[11px] text-[#FDA4AF] hover:underline shrink-0"
+                          onClick={() => {
+                            setEditingGoalId(null);
+                            setConfirmDeleteGoalId((prev) =>
+                              prev === pg.id ? null : pg.id,
+                            );
+                          }}
+                          className="text-[11px] px-1.5 py-0.5 rounded text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
                         >
-                          بدّل مع هدف حالي
+                          حذف
                         </button>
-                      )}
+                      </div>
                     </div>
+                    {renderGoalEditAndDeleteControls(pg)}
                     {swapTargetForGoal === pg.id ? (
                       <div className="flex flex-wrap gap-1 pt-1">
                         {board.goals.spotlight.map((sg) => (
@@ -643,28 +1009,50 @@ export function SafetyRail({
                         {task.estimatedMinutes} د
                       </div>
                     </div>
-                    {board.focusCapCount < 3 ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {board.focusCapCount < 3 ? (
+                        <button
+                          type="button"
+                          onClick={() => onPullLaterToToday(task)}
+                          className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E12D48]/25 hover:text-[#FDA4AF] text-[#C8BFC3]"
+                        >
+                          اسحب لليوم
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSwapTargetForTask((prev) =>
+                              prev === task.id ? null : task.id,
+                            )
+                          }
+                          className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E12D48]/25 text-[#FDA4AF]"
+                        >
+                          بدّل مع اليوم
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => onPullLaterToToday(task)}
-                        className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E12D48]/25 hover:text-[#FDA4AF] text-[#C8BFC3] shrink-0"
+                        onClick={() => startEditingTask(task)}
+                        className="text-[11px] px-2 py-1 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
                       >
-                        اسحب لليوم
+                        تعديل
                       </button>
-                    ) : (
                       <button
                         type="button"
-                        onClick={() =>
-                          setSwapTargetForTask((prev) =>
+                        onClick={() => {
+                          setEditingTaskId(null);
+                          setConfirmDeleteTaskId((prev) =>
                             prev === task.id ? null : task.id,
-                          )
-                        }
-                        className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E12D48]/25 text-[#FDA4AF] shrink-0"
+                          );
+                        }}
+                        className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
                       >
-                        بدّل مع اليوم
+                        حذف
                       </button>
-                    )}
+                    </div>
                   </div>
+                  {renderTaskInlineControls(task)}
                   {swapTargetForTask === task.id ? (
                     <div className="flex flex-wrap gap-1 pt-1">
                       {[board.nowTask, ...board.todayQueue]

@@ -285,4 +285,13 @@ export class GoalsService {
     }
     return { deleted: true };
   }
+
+  async delete(workspaceId: string, goalId: string): Promise<{ deleted: true }> {
+    const goal = await this.goalRepo.findOne({ where: { id: goalId, workspaceId } });
+    if (!goal) {
+      throw new NotFoundException('Goal not found');
+    }
+    await this.goalRepo.remove(goal);
+    return { deleted: true };
+  }
 }

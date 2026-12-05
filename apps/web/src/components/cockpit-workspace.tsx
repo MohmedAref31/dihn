@@ -301,6 +301,36 @@ export function CockpitWorkspace() {
     showToast('إنجاز رائع! اكتمل الهدف بنجاح.');
   };
 
+  const handleUpdateTask = async (
+    taskId: string,
+    payload: { title: string; entryStep: string; estimatedMinutes: number },
+  ) => {
+    await dihnApi.updateTask(taskId, payload);
+    await refreshBoard();
+    showToast('تم تحديث المهمة.');
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    await dihnApi.deleteTask(taskId);
+    await refreshBoard();
+    showToast('تم حذف المهمة بهدوء.');
+  };
+
+  const handleUpdateGoal = async (
+    goalId: string,
+    payload: { title: string; horizon: GoalHorizon; targetAt?: string | null },
+  ) => {
+    await dihnApi.updateGoal(goalId, payload);
+    await refreshBoard();
+    showToast('تم تحديث الهدف.');
+  };
+
+  const handleDeleteGoal = async (goalId: string) => {
+    await dihnApi.deleteGoal(goalId);
+    await refreshBoard();
+    showToast('تم حذف الهدف مع إبقاء مهامه محفوظةً لك.');
+  };
+
   const handleKeepYesterday = async (taskId: string) => {
     await dihnApi.updateTask(taskId, {});
     await refreshBoard();
@@ -481,6 +511,8 @@ export function CockpitWorkspace() {
                 onOpenClose10={handleOpenClose10}
                 onToggleMicroStep={handleToggleMicroStep}
                 onCompleteTask={handleCompleteTask}
+                onUpdateTask={handleUpdateTask}
+                onDeleteTask={handleDeleteTask}
               />
 
               <ZeroShameWhisper
@@ -507,6 +539,10 @@ export function CockpitWorkspace() {
                 onGoalNextStep={handleGoalNextStep}
                 onSwapGoalToSpotlight={handleSwapGoalToSpotlight}
                 onCompleteGoal={handleCompleteGoal}
+                onUpdateTask={handleUpdateTask}
+                onDeleteTask={handleDeleteTask}
+                onUpdateGoal={handleUpdateGoal}
+                onDeleteGoal={handleDeleteGoal}
                 onCreateRecurringStep={handleCreateRecurringStep}
                 onToggleRecurringStep={handleToggleRecurringStep}
                 onDeleteRecurringStep={handleDeleteRecurringStep}

@@ -87,6 +87,7 @@ export const dihnApi = {
       goalId?: string | null;
       title?: string;
       entryStep?: string;
+      estimatedMinutes?: number;
       dueAt?: string | null;
       swapWithTaskId?: string;
     },
@@ -94,6 +95,12 @@ export const dihnApi = {
     return apiFetch<TaskDto>(`/tasks/${taskId}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  deleteTask(taskId: string): Promise<{ deleted: true }> {
+    return apiFetch<{ deleted: true }>(`/tasks/${taskId}`, {
+      method: 'DELETE',
     });
   },
 
@@ -134,11 +141,18 @@ export const dihnApi = {
       swapWithGoalId?: string;
       title?: string;
       horizon?: GoalHorizon;
+      targetAt?: string | null;
     },
   ): Promise<GoalDto> {
     return apiFetch<GoalDto>(`/goals/${goalId}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  deleteGoal(goalId: string): Promise<{ deleted: true }> {
+    return apiFetch<{ deleted: true }>(`/goals/${goalId}`, {
+      method: 'DELETE',
     });
   },
 

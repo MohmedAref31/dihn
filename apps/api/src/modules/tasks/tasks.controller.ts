@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -33,6 +34,15 @@ export class TasksController {
   ) {
     const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
     return this.tasksService.updateTask(workspaceId, id, dto);
+  }
+
+  @Delete(':id')
+  deleteTask(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.tasksService.deleteTask(workspaceId, id);
   }
 
   @Post(':id/stuck')

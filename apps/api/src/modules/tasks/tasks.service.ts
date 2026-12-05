@@ -242,6 +242,7 @@ export class TasksService {
       if (dto.title !== undefined) task.title = dto.title.trim();
       if (dto.entryStep !== undefined) task.entryStep = dto.entryStep.trim();
       if (dto.sortOrder !== undefined) task.sortOrder = dto.sortOrder;
+      if (dto.estimatedMinutes !== undefined) task.estimatedMinutes = dto.estimatedMinutes;
 
       if (dto.goalId !== undefined) {
         if (dto.goalId === null) {
@@ -275,6 +276,35 @@ export class TasksService {
 
       const saved = await taskRepo.save(task);
       return this.hydrateTaskDtoWithManager(manager, workspaceId, saved);
+    });
+  }
+
+  async deleteTask(workspaceId: string, taskId: string): Promise<{ deleted: true }> {
+    return this.dataSource.transaction(async (manager) => {
+      const taskRepo = manager.getRepository(TaskEntity);
+      const task = await taskRepo.findOne({ where: { id: taskId, workspaceId } });
+      if (!task) {
+        throw new NotFoundException('Task not found');
+      }
+
+      const now = new Date();
+      await closeActiveSessionsForTask(manager, workspaceId, task.id, now);
+      const wasNow = task.bucket === TaskBucket.NOW;
+      await taskRepo.remove(task);
+
+      if (wasNow) {
+        const nextQueued = await taskRepo.findOne({
+          where: { workspaceId, bucket: TaskBucket.TODAY },
+          order: { sortOrder: 'ASC', createdAt: 'ASC' },
+        });
+        if (nextQueued) {
+          nextQueued.bucket = TaskBucket.NOW;
+          nextQueued.lastTouchedAt = now;
+          await taskRepo.save(nextQueued);
+        }
+      }
+
+      return { deleted: true };
     });
   }
 

@@ -10,9 +10,11 @@ import {
   Check,
   Coffee,
   Pause,
+  Pencil,
   Play,
   Sparkles,
   Square,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -48,6 +50,11 @@ interface Props {
     isDone: boolean,
   ) => Promise<void>;
   onCompleteTask: (taskId: string) => Promise<void>;
+  onUpdateTask: (
+    taskId: string,
+    payload: { title: string; entryStep: string; estimatedMinutes: number },
+  ) => Promise<void>;
+  onDeleteTask: (taskId: string) => Promise<void>;
 }
 
 const PRESETS: Array<{
@@ -80,6 +87,8 @@ export function NowFocusMonolith({
   onOpenClose10,
   onToggleMicroStep,
   onCompleteTask,
+  onUpdateTask,
+  onDeleteTask,
 }: Props) {
   const [selectedPresetKey, setSelectedPresetKey] = useState<string>('spark');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -91,6 +100,11 @@ export function NowFocusMonolith({
   const [driftedOpen, setDriftedOpen] = useState(false);
   const [distractionText, setDistractionText] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editEntryStep, setEditEntryStep] = useState('');
+  const [editMinutes, setEditMinutes] = useState('5');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const chimedSessionKeyRef = useRef<string | null>(null);
 
@@ -98,6 +112,8 @@ export function NowFocusMonolith({
     setClose10Open(false);
     setDriftedOpen(false);
     setDistractionText('');
+    setEditing(false);
+    setConfirmDelete(false);
   }, [nowTask?.id]);
 
   useEffect(() => {
@@ -383,8 +399,47 @@ export function NowFocusMonolith({
           ) : null}
         </div>
 
-        {/* Chime Mute + SVG Ring Countdown / Count-up */}
+        {/* Chime Mute + Edit/Delete + SVG Ring Countdown / Count-up */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            title="تعديل المهمة"
+            aria-label="تعديل المهمة"
+            onClick={() => {
+              setConfirmDelete(false);
+              if (editing) {
+                setEditing(false);
+              } else {
+                setEditTitle(nowTask.title);
+                setEditEntryStep(nowTask.entryStep);
+                setEditMinutes(String(nowTask.estimatedMinutes));
+                setEditing(true);
+              }
+            }}
+            className={`p-1.5 rounded-lg smooth-t ${
+              editing
+                ? 'bg-[#E12D48]/20 text-[#FDA4AF]'
+                : 'text-[#9E9398] hover:text-white hover:bg-white/[0.05]'
+            }`}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            title="حذف المهمة"
+            aria-label="حذف المهمة"
+            onClick={() => {
+              setEditing(false);
+              setConfirmDelete((v) => !v);
+            }}
+            className={`p-1.5 rounded-lg smooth-t ${
+              confirmDelete
+                ? 'bg-[#E12D48]/20 text-[#FDA4AF]'
+                : 'text-[#9E9398] hover:text-[#FDA4AF] hover:bg-white/[0.05]'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
@@ -425,29 +480,136 @@ export function NowFocusMonolith({
         </div>
       </div>
 
-      {/* Hero Task Title (Aref Ruqaa Display) */}
-      <h1 className="font-ruqaa text-2xl sm:text-[34px] font-bold leading-[1.65] text-[#FAF6F8]">
-        {nowTask.title}
-      </h1>
-
-      {/* Task-Specific Save Point Resume Hint */}
-      {nowTask.latestSavePoint ? (
-        <div className="text-xs text-[#C2B8BD] bg-white/[0.03] rounded-xl px-3.5 py-2 border border-white/[0.05]">
-          <span className="text-[#FDA4AF] font-semibold ms-1">توقفك السابق:</span>
-          <span>{nowTask.latestSavePoint.recapText}</span>
+      {/* Inline Safe Delete Bar */}
+      {confirmDelete ? (
+        <div className="rounded-2xl p-3.5 bg-[#E12D48]/10 border border-[#E12D48]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-[#FAF6F8] font-medium">حذف هذه المهمة نهائياً؟</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busyAction === 'delete'}
+              onClick={async () => {
+                setBusyAction('delete');
+                try {
+                  await onDeleteTask(nowTask.id);
+                  setConfirmDelete(false);
+                } finally {
+                  setBusyAction(null);
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#E12D48] hover:bg-[#C8233C] text-white font-semibold disabled:opacity-50"
+            >
+              {busyAction === 'delete' ? 'جاري الحذف...' : 'نعم، احذف'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+              className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#D8CFD3]"
+            >
+              إلغاء
+            </button>
+          </div>
         </div>
       ) : null}
 
-      {/* Hairline Divider + 2-Min Entry Step */}
-      <div className="pt-5 border-t border-white/[0.07] space-y-2">
-        <div className="text-xs font-bold text-[#F47280] flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>خطوة البداية (دقيقتان فقط)</span>
-        </div>
-        <p className="text-base sm:text-lg font-medium leading-relaxed text-[#EFE9EC]">
-          {nowTask.entryStep}
-        </p>
-      </div>
+      {/* Inline Task Edit Form or Display */}
+      {editing ? (
+        <form
+          onSubmit={async (e: FormEvent) => {
+            e.preventDefault();
+            const title = editTitle.trim();
+            const entryStep = editEntryStep.trim();
+            if (!title || !entryStep) return;
+            const parsedMin = Math.min(240, Math.max(1, Number(editMinutes) || 5));
+            setBusyAction('edit');
+            try {
+              await onUpdateTask(nowTask.id, {
+                title,
+                entryStep,
+                estimatedMinutes: parsedMin,
+              });
+              setEditing(false);
+            } finally {
+              setBusyAction(null);
+            }
+          }}
+          className="rounded-2xl p-4 bg-white/[0.04] border border-white/10 space-y-3"
+        >
+          <div className="space-y-1">
+            <label className="block text-[11px] text-[#B8AEB3]">عنوان المهمة</label>
+            <input
+              type="text"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-xl px-3 py-2 text-sm text-[#FAF6F8] outline-none"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[11px] text-[#B8AEB3]">خطوة البداية (دقيقتان)</label>
+            <input
+              type="text"
+              value={editEntryStep}
+              onChange={(e) => setEditEntryStep(e.target.value)}
+              className="w-full bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-xl px-3 py-2 text-xs text-[#EFE9EC] outline-none"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <label className="text-[#B8AEB3]">المدة التقديرية (دقيقة)</label>
+              <input
+                type="number"
+                min={1}
+                max={240}
+                value={editMinutes}
+                onChange={(e) => setEditMinutes(e.target.value)}
+                className="w-20 bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-xl px-2.5 py-1.5 text-xs text-[#FAF6F8] tabular-nums outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs text-[#D8CFD3]"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction === 'edit' || !editTitle.trim() || !editEntryStep.trim()}
+                className="px-3.5 py-1.5 rounded-xl bg-[#E12D48] hover:bg-[#C8233C] text-xs text-white font-semibold disabled:opacity-50"
+              >
+                {busyAction === 'edit' ? 'جاري الحفظ...' : 'حفظ'}
+              </button>
+            </div>
+          </div>
+        </form>
+      ) : (
+        <>
+          {/* Hero Task Title (Aref Ruqaa Display) */}
+          <h1 className="font-ruqaa text-2xl sm:text-[34px] font-bold leading-[1.65] text-[#FAF6F8]">
+            {nowTask.title}
+          </h1>
+
+          {/* Task-Specific Save Point Resume Hint */}
+          {nowTask.latestSavePoint ? (
+            <div className="text-xs text-[#C2B8BD] bg-white/[0.03] rounded-xl px-3.5 py-2 border border-white/[0.05]">
+              <span className="text-[#FDA4AF] font-semibold ms-1">توقفك السابق:</span>
+              <span>{nowTask.latestSavePoint.recapText}</span>
+            </div>
+          ) : null}
+
+          {/* Hairline Divider + 2-Min Entry Step */}
+          <div className="pt-5 border-t border-white/[0.07] space-y-2">
+            <div className="text-xs font-bold text-[#F47280] flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>خطوة البداية (دقيقتان فقط)</span>
+            </div>
+            <p className="text-base sm:text-lg font-medium leading-relaxed text-[#EFE9EC]">
+              {nowTask.entryStep}
+            </p>
+          </div>
+        </>
+      )}
 
       {/* Forgotten Open Session Confirmation (>3h) */}
       {activeSession?.needsDurationConfirm ? (

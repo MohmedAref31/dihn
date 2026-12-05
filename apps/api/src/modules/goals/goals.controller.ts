@@ -43,6 +43,15 @@ export class GoalsController {
     return this.goalsService.update(workspaceId, id, dto);
   }
 
+  @Delete(':id')
+  delete(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.goalsService.delete(workspaceId, id);
+  }
+
   @Post(':id/next-step')
   generateNextStep(
     @Headers() headers: Record<string, string | string[] | undefined>,
