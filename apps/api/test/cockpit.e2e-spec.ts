@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
 
 describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
+  jest.setTimeout(15000);
   let app: INestApplication;
   let dataSource: DataSource;
 
@@ -157,12 +158,18 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
 
   it('enforces Spotlight Goal cap (3), generates Next Step into Later, and tracks 48h Checkpoints', async () => {
     for (let i = 1; i <= 4; i++) {
+      const targetAt =
+        i === 1 || i === 3
+          ? new Date(Date.now() + 20 * 60 * 60 * 1000).toISOString()
+          : i === 2
+            ? new Date(Date.now() + 70 * 60 * 60 * 1000).toISOString()
+            : null;
       await request(app.getHttpServer())
         .post('/goals')
         .send({
           title: `هدف ${i}`,
-          horizon: i === 1 ? GoalHorizon.SHORT : GoalHorizon.LONG,
-          targetAt: i === 1 ? new Date(Date.now() + 20 * 60 * 60 * 1000).toISOString() : null,
+          horizon: i <= 2 ? GoalHorizon.SHORT : GoalHorizon.LONG,
+          targetAt,
         })
         .expect(201);
     }

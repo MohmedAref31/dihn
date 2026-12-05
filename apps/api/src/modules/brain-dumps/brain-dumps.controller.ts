@@ -20,7 +20,11 @@ export class BrainDumpsController {
   }
 
   @Post('transcribe')
-  transcribe(@Body() dto: TranscribeVoiceDto) {
-    return this.brainDumpsService.transcribeVoice(dto);
+  transcribe(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Body() dto: TranscribeVoiceDto,
+  ) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.brainDumpsService.transcribeVoice(workspaceId, dto);
   }
 }

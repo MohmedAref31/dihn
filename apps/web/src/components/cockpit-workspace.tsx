@@ -19,6 +19,10 @@ import { ZeroShameWhisper } from './zero-shame-whisper';
 interface ToastState {
   message: string;
   undo?: () => Promise<void>;
+  action?: {
+    label: string;
+    run: () => Promise<void>;
+  };
 }
 
 export function CockpitWorkspace() {
@@ -49,9 +53,16 @@ export function CockpitWorkspace() {
     void refreshBoard();
   }, [refreshBoard]);
 
-  const showToast = useCallback((message: string, undo?: () => Promise<void>) => {
-    setToast({ message, undo });
-  }, []);
+  const showToast = useCallback(
+    (
+      message: string,
+      undo?: () => Promise<void>,
+      action?: ToastState['action'],
+    ) => {
+      setToast({ message, undo, action });
+    },
+    [],
+  );
 
   const handleSubmitDump = async (rawText: string, source: BrainDumpSource) => {
     setSubmittingDump(true);
@@ -73,7 +84,11 @@ export function CockpitWorkspace() {
 
   const handleQuickMoveTask = async (task: TaskDto, nextBucket: TaskBucket) => {
     try {
-      await dihnApi.updateTask(task.id, { bucket: nextBucket });
+      const swapWithTaskId =
+        nextBucket === TaskBucket.TODAY && board && board.focusCapCount >= 3
+          ? board.todayQueue[board.todayQueue.length - 1]?.id ?? board.nowTask?.id
+          : undefined;
+      await dihnApi.updateTask(task.id, { bucket: nextBucket, swapWithTaskId });
       await refreshBoard();
       showToast('تم تعديل تصنيف المهمة.');
     } catch (err) {
@@ -126,13 +141,33 @@ export function CockpitWorkspace() {
   };
 
   const handleCompleteTask = async (taskId: string) => {
-    const finishedTitle = board?.nowTask?.title ?? 'المهمة';
+    const completedTask =
+      board?.nowTask?.id === taskId ? board.nowTask : null;
+    const finishedTitle = completedTask?.title ?? 'المهمة';
+    const linkedGoalId = completedTask?.goalId ?? null;
+    const isLongGoal =
+      linkedGoalId !== null &&
+      Boolean(
+        board?.goals.spotlight.some(
+          (g) => g.id === linkedGoalId && g.horizon === GoalHorizon.LONG,
+        ),
+      );
+
     await dihnApi.updateTask(taskId, { bucket: TaskBucket.DONE });
     await refreshBoard();
-    showToast(`أحسنت! أُنجزت "${finishedTitle}".`, async () => {
-      await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
-      await refreshBoard();
-    });
+    showToast(
+      `أحسنت! أُنجزت "${finishedTitle}".`,
+      async () => {
+        await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
+        await refreshBoard();
+      },
+      isLongGoal && linkedGoalId
+        ? {
+            label: '✦ اقترح الخطوة التالية',
+            run: () => handleGoalNextStep(linkedGoalId),
+          }
+        : undefined,
+    );
   };
 
   const handleSavePoint = async (
@@ -149,9 +184,22 @@ export function CockpitWorkspace() {
     showToast('حُفظت نقطة العودة. يمكنك الإغلاق والعودة في أي وقت.');
   };
 
-  const handleMoveToParking = async (task: TaskDto) => {
+  const parkTaskWithUndo = async (task: TaskDto, message: string) => {
     const capture = await dihnApi.parkCapture(task.title);
     await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
+    await refreshBoard();
+    showToast(message, async () => {
+      await dihnApi.deleteCapture(capture.id);
+      try {
+        await dihnApi.updateTask(task.id, { bucket: task.bucket });
+      } catch {
+        await dihnApi.updateTask(task.id, { bucket: TaskBucket.LATER });
+      }
+      await refreshBoard();
+    });
+  };
+
+  const handleMoveToParking = async (task: TaskDto) => {
     setLastTriage((prev) =>
       prev
         ? {
@@ -160,12 +208,7 @@ export function CockpitWorkspace() {
           }
         : null,
     );
-    await refreshBoard();
-    showToast('نُقلت إلى موقف الأفكار.', async () => {
-      await dihnApi.deleteCapture(capture.id);
-      await dihnApi.updateTask(task.id, { bucket: task.bucket });
-      await refreshBoard();
-    });
+    await parkTaskWithUndo(task, 'نُقلت إلى موقف الأفكار.');
   };
 
   const handleLinkGoal = async (taskId: string, goalId: string | null) => {
@@ -257,14 +300,7 @@ export function CockpitWorkspace() {
   };
 
   const handleParkYesterday = async (task: TaskDto) => {
-    const capture = await dihnApi.parkCapture(task.title);
-    await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
-    await refreshBoard();
-    showToast('نُقلت المهمة إلى «موقف الأفكار».', async () => {
-      await dihnApi.deleteCapture(capture.id);
-      await dihnApi.updateTask(task.id, { bucket: task.bucket });
-      await refreshBoard();
-    });
+    await parkTaskWithUndo(task, 'نُقلت المهمة إلى «موقف الأفكار».');
   };
 
   const handleLetGoYesterday = async (task: TaskDto) => {
@@ -392,6 +428,19 @@ export function CockpitWorkspace() {
         <div className="toast-in fixed bottom-5 start-5 end-5 sm:start-auto sm:end-6 sm:max-w-sm bg-[#231D21] border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs z-50">
           <span className="text-[#F4EFF1] leading-relaxed">{toast.message}</span>
           <div className="flex items-center gap-2 shrink-0">
+            {toast.action ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  const run = toast.action?.run;
+                  setToast(null);
+                  if (run) await run();
+                }}
+                className="font-bold text-[#5EEAD4] hover:underline"
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
             {toast.undo ? (
               <button
                 type="button"

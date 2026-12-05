@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  VoiceTranscriptAiOutput,
+  VoiceTranscriptSchema,
+} from '@adhd-sec-brain/shared';
+import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import {
@@ -91,6 +95,43 @@ export class AiRouterService implements AiRouterPort {
       providerUsed: this.deterministic.name,
       fromCache: false,
     };
+  }
+
+  async transcribeAudio(
+    audioBase64: string,
+    mimeType: string,
+  ): Promise<AiRoutedResult<VoiceTranscriptAiOutput>> {
+    const byName = new Map(this.providers.map((p) => [p.name.toLowerCase(), p]));
+
+    for (const providerName of this.providerOrder) {
+      const adapter = byName.get(providerName);
+      if (!adapter || !adapter.isConfigured() || !adapter.transcribeAudioJson) {
+        continue;
+      }
+      if (this.isCoolingDown(adapter.name)) continue;
+
+      try {
+        const raw = await adapter.transcribeAudioJson(audioBase64, mimeType);
+        const parsed = this.tryParseAndValidate(raw, VoiceTranscriptSchema);
+        if (parsed.ok) {
+          return { data: parsed.value, providerUsed: adapter.name, fromCache: false };
+        }
+        throw new Error(parsed.reason);
+      } catch (err) {
+        if (err instanceof AiRateLimitError) {
+          this.cooldownUntil.set(adapter.name, Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS);
+          this.logger.warn(`Rate-limited by ${adapter.name} during audio transcription`);
+        } else {
+          this.logger.warn(
+            `Audio transcription via ${adapter.name} failed (${err instanceof Error ? err.message : 'unknown'})`,
+          );
+        }
+      }
+    }
+
+    throw new BadRequestException(
+      'تحويل الصوت يتطلب مزود صوت مفعّل (مثل GEMINI_API_KEY في .env).',
+    );
   }
 
   private async invokeWithRepair<TOutput>(

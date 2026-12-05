@@ -3,6 +3,7 @@ import {
   CheckpointItemDto,
   CockpitBoardDto,
   FOCUS_CAP_TOTAL,
+  GoalHorizon,
   GoalStatus,
   MicroStepDto,
   MicroStepKind,
@@ -486,36 +487,34 @@ export class TasksService {
     const windowCutoffMs = now.getTime() + CHECKPOINT_WINDOW_HOURS * 60 * 60 * 1000;
     const items: CheckpointItemDto[] = [];
 
+    const pushIfInWindow = (
+      kind: 'TASK' | 'GOAL',
+      id: string,
+      title: string,
+      due: Date | null,
+      checkpoint: Date | null,
+    ) => {
+      if (!due || !checkpoint || due.getTime() > windowCutoffMs) return;
+      items.push({
+        kind,
+        id,
+        title,
+        dueAt: due.toISOString(),
+        checkpointAt: checkpoint.toISOString(),
+        hoursRemaining: Math.max(
+          0,
+          Math.round((due.getTime() - now.getTime()) / (60 * 60 * 1000)),
+        ),
+      });
+    };
+
     for (const t of openTasks) {
-      if (t.dueAt && t.checkpointAt && t.checkpointAt.getTime() <= windowCutoffMs) {
-        items.push({
-          kind: 'TASK',
-          id: t.id,
-          title: t.title,
-          dueAt: t.dueAt.toISOString(),
-          checkpointAt: t.checkpointAt.toISOString(),
-          hoursRemaining: Math.max(
-            0,
-            Math.round((t.dueAt.getTime() - now.getTime()) / (60 * 60 * 1000)),
-          ),
-        });
-      }
+      pushIfInWindow('TASK', t.id, t.title, t.dueAt, t.checkpointAt);
     }
 
     for (const g of goals) {
-      if (g.targetAt && g.checkpointAt && g.checkpointAt.getTime() <= windowCutoffMs) {
-        items.push({
-          kind: 'GOAL',
-          id: g.id,
-          title: g.title,
-          dueAt: g.targetAt.toISOString(),
-          checkpointAt: g.checkpointAt.toISOString(),
-          hoursRemaining: Math.max(
-            0,
-            Math.round((g.targetAt.getTime() - now.getTime()) / (60 * 60 * 1000)),
-          ),
-        });
-      }
+      if (g.horizon !== GoalHorizon.SHORT) continue;
+      pushIfInWindow('GOAL', g.id, g.title, g.targetAt, g.checkpointAt);
     }
 
     return items.sort(

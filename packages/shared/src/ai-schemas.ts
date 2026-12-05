@@ -46,8 +46,13 @@ export const GoalNextStepSchema = z.object({
   estimatedMinutes: z.number().int().min(1).max(60).default(10),
 });
 
+export const VoiceTranscriptSchema = z.object({
+  transcript: z.string().trim().min(1).max(4000),
+});
+
 export type BrainDumpTriageAiOutput = z.infer<typeof BrainDumpTriageSchema>;
 export type UnblockAiOutput = z.infer<typeof UnblockSchema>;
 export type WrapUpAiOutput = z.infer<typeof WrapUpSchema>;
 export type RefocusAiOutput = z.infer<typeof RefocusSchema>;
 export type GoalNextStepAiOutput = z.infer<typeof GoalNextStepSchema>;
+export type VoiceTranscriptAiOutput = z.infer<typeof VoiceTranscriptSchema>;

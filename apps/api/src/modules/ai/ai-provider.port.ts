@@ -20,6 +20,7 @@ export interface AiProviderAdapter {
   readonly name: string;
   isConfigured(): boolean;
   generateJson(request: AiStructuredRequest): Promise<string>;
+  transcribeAudioJson?(audioBase64: string, mimeType: string): Promise<string>;
 }
 
 export interface AiRoutedResult<T> {

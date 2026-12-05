@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AiProviderAdapter,
@@ -26,14 +26,8 @@ export class GeminiProvider implements AiProviderAdapter {
     });
   }
 
-  async transcribeAudio(audioBase64: string, mimeType: string): Promise<string> {
-    if (!this.isConfigured()) {
-      throw new BadRequestException(
-        'مفتاح GEMINI_API_KEY غير مضاف في ملف .env لتشغيل تحويل الصوت.',
-      );
-    }
-
-    const raw = await this.callGemini({
+  async transcribeAudioJson(audioBase64: string, mimeType: string): Promise<string> {
+    return this.callGemini({
       contents: [
         {
           role: 'user',
@@ -53,24 +47,6 @@ export class GeminiProvider implements AiProviderAdapter {
       temperature: 0.1,
       timeoutMs: 30000,
     });
-
-    const cleaned = raw
-      .trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```$/i, '')
-      .trim();
-
-    try {
-      const parsed = JSON.parse(cleaned) as { transcript?: unknown };
-      if (typeof parsed.transcript === 'string' && parsed.transcript.trim()) {
-        return parsed.transcript.trim();
-      }
-    } catch {
-      if (cleaned) return cleaned;
-    }
-
-    throw new BadRequestException('لم يُلتقط كلام واضح في التسجيل.');
   }
 
   private async callGemini(options: {
