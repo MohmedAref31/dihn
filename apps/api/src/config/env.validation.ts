@@ -11,6 +11,10 @@ export interface AppEnvConfig {
   OPENROUTER_MODEL: string;
   OLLAMA_BASE_URL: string;
   OLLAMA_MODEL: string;
+  FRONTEND_URL: string;
+  APP_PASSCODE: string;
+  DATABASE_SSL: string;
+  RUN_MIGRATIONS: string;
 }
 
 export function validateEnv(raw: Record<string, unknown>): AppEnvConfig {
@@ -36,5 +40,9 @@ export function validateEnv(raw: Record<string, unknown>): AppEnvConfig {
     OPENROUTER_MODEL: String(raw.OPENROUTER_MODEL ?? 'openrouter/free'),
     OLLAMA_BASE_URL: String(raw.OLLAMA_BASE_URL ?? 'http://localhost:11434'),
     OLLAMA_MODEL: String(raw.OLLAMA_MODEL ?? 'qwen2.5:7b'),
+    FRONTEND_URL: String(raw.FRONTEND_URL ?? ''),
+    APP_PASSCODE: String(raw.APP_PASSCODE ?? ''),
+    DATABASE_SSL: String(raw.DATABASE_SSL ?? ''),
+    RUN_MIGRATIONS: String(raw.RUN_MIGRATIONS ?? ''),
   };
 }

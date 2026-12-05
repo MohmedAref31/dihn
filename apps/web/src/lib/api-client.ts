@@ -22,6 +22,44 @@ import {
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
 
+const PASSCODE_STORAGE_KEY = 'dihn_app_passcode';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function getStoredPasscode(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(PASSCODE_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredPasscode(code: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PASSCODE_STORAGE_KEY, code.trim());
+  } catch {
+    // ignore storage failures (private mode / blocked storage)
+  }
+}
+
+export function clearStoredPasscode(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(PASSCODE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function getBrowserTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
@@ -31,11 +69,13 @@ function getBrowserTimeZone(): string {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const passcode = getStoredPasscode();
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
       'x-timezone': getBrowserTimeZone(),
+      ...(passcode ? { 'x-app-passcode': passcode } : {}),
       ...(init?.headers ?? {}),
     },
     cache: 'no-store',
@@ -49,7 +89,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
         : Array.isArray(body?.message)
           ? body.message[0]
           : `Request failed (${res.status})`;
-    throw new Error(msg);
+    throw new ApiError(res.status, msg);
   }
 
   return res.json() as Promise<T>;

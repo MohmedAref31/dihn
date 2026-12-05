@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: dihn-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @adhd-sec-brain/shared build && pnpm --filter @adhd-sec-brain/api build
+    startCommand: pnpm --filter @adhd-sec-brain/api start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: AI_PROVIDER_ORDER
+        value: gemini,groq,openrouter,deterministic
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: APP_PASSCODE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false

@@ -63,14 +63,24 @@ export const DATABASE_MIGRATIONS = [
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {
+  const url =
+    databaseUrl ??
+    process.env.DATABASE_URL ??
+    'postgresql://dihn:dihn_dev_password@127.0.0.1:5435/dihn';
+  const isLocal = url.includes('localhost') || url.includes('127.0.0.1');
+  const useSsl =
+    process.env.DATABASE_SSL === 'true' ||
+    url.includes('sslmode=require') ||
+    (process.env.NODE_ENV === 'production' && !isLocal);
+
   return {
     type: 'postgres',
-    url:
-      databaseUrl ??
-      process.env.DATABASE_URL ??
-      'postgresql://dihn:dihn_dev_password@127.0.0.1:5435/dihn',
+    url,
+    ssl: useSsl ? { rejectUnauthorized: false } : false,
     entities: DATABASE_ENTITIES,
     migrations: DATABASE_MIGRATIONS,
+    migrationsRun:
+      process.env.RUN_MIGRATIONS === 'true' || process.env.NODE_ENV === 'production',
     synchronize: false,
     logging: false,
   };

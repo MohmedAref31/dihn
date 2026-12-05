@@ -1,8 +1,11 @@
 import * as path from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CommonModule } from './common/common.module';
+import { PasscodeGuard } from './common/guards/passcode.guard';
 import { validateEnv } from './config/env.validation';
 import { buildDataSourceOptions } from './database/data-source';
 import { AiModule } from './modules/ai/ai.module';
@@ -28,6 +31,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
       useFactory: (config: ConfigService) =>
         buildDataSourceOptions(config.get<string>('DATABASE_URL')),
     }),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     CommonModule,
     AiModule,
     HealthModule,
@@ -36,6 +40,10 @@ import { TasksModule } from './modules/tasks/tasks.module';
     BrainDumpsModule,
     ParkingLotModule,
     FocusModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: PasscodeGuard },
   ],
 })
 export class AppModule {}

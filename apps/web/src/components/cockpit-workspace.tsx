@@ -13,8 +13,13 @@ import {
   TaskBucket,
   TaskDto,
 } from '@adhd-sec-brain/shared';
-import { useCallback, useEffect, useState } from 'react';
-import { dihnApi } from '../lib/api-client';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ApiError,
+  clearStoredPasscode,
+  dihnApi,
+  setStoredPasscode,
+} from '../lib/api-client';
 import { BrainDumpBar } from './brain-dump-bar';
 import { NowFocusMonolith } from './now-focus-monolith';
 import { RailTab, SafetyRail } from './safety-rail';
@@ -38,8 +43,14 @@ export function CockpitWorkspace() {
   const [lastTriage, setLastTriage] = useState<BrainDumpResultDto | null>(null);
   const [activeTab, setActiveTab] = useState<RailTab>('today');
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
+  const [slowLoad, setSlowLoad] = useState(false);
+  const lastSyncRef = useRef<number>(0);
 
-  const refreshBoard = useCallback(async () => {
+  const refreshBoard = useCallback(async (opts?: { isUnlockAttempt?: boolean }) => {
     try {
       const [nextBoard, nextStats] = await Promise.all([
         dihnApi.getBoard(),
@@ -48,7 +59,19 @@ export function CockpitWorkspace() {
       setBoard(nextBoard);
       setFocusStats(nextStats);
       setErrorMsg(null);
+      setLocked(false);
+      setPasscodeError(null);
+      lastSyncRef.current = Date.now();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearStoredPasscode();
+        setLocked(true);
+        setErrorMsg(null);
+        if (opts?.isUnlockAttempt) {
+          setPasscodeError('رمز الدخول غير صحيح.');
+        }
+        return;
+      }
       setErrorMsg(
         err instanceof Error ? err.message : 'تعذر الاتصال بالخادم حالياً.',
       );
@@ -60,6 +83,45 @@ export function CockpitWorkspace() {
   useEffect(() => {
     void refreshBoard();
   }, [refreshBoard]);
+
+  useEffect(() => {
+    if (!loading || board || locked) {
+      setSlowLoad(false);
+      return;
+    }
+    const id = setTimeout(() => setSlowLoad(true), 3500);
+    return () => clearTimeout(id);
+  }, [loading, board, locked]);
+
+  useEffect(() => {
+    const syncIfNeeded = () => {
+      if (locked) return;
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastSyncRef.current > 15_000) {
+        void refreshBoard();
+      }
+    };
+    document.addEventListener('visibilitychange', syncIfNeeded);
+    window.addEventListener('focus', syncIfNeeded);
+    return () => {
+      document.removeEventListener('visibilitychange', syncIfNeeded);
+      window.removeEventListener('focus', syncIfNeeded);
+    };
+  }, [locked, refreshBoard]);
+
+  const handleUnlock = async (e: FormEvent) => {
+    e.preventDefault();
+    const code = passcodeInput.trim();
+    if (!code) return;
+    setUnlocking(true);
+    setPasscodeError(null);
+    setStoredPasscode(code);
+    try {
+      await refreshBoard({ isUnlockAttempt: true });
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   const showToast = useCallback(
     (
@@ -458,6 +520,44 @@ export function CockpitWorkspace() {
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
 
+  if (locked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <form
+          onSubmit={handleUnlock}
+          className="w-full max-w-sm rounded-3xl bg-[#1A1518] border border-white/10 p-6 sm:p-7 space-y-5 shadow-2xl text-center"
+        >
+          <div className="space-y-1.5">
+            <h1 className="font-ruqaa text-3xl text-[#FAF6F8]">ذِهن</h1>
+            <p className="text-xs text-[#A79CA1]">
+              مساحة محمية — أدخل رمز الدخول للمتابعة.
+            </p>
+          </div>
+          <div className="space-y-2 text-start">
+            <input
+              autoFocus
+              type="password"
+              value={passcodeInput}
+              onChange={(e) => setPasscodeInput(e.target.value)}
+              placeholder="رمز الدخول"
+              className="w-full bg-[#121012] border border-white/15 focus:border-[#E12D48]/60 rounded-xl px-3.5 py-2.5 text-sm text-[#FAF6F8] outline-none placeholder:text-[#6E656A]"
+            />
+            {passcodeError ? (
+              <p className="text-xs text-[#FDA4AF]">{passcodeError}</p>
+            ) : null}
+          </div>
+          <button
+            type="submit"
+            disabled={unlocking || !passcodeInput.trim()}
+            className="w-full py-2.5 rounded-xl bg-[#E12D48] hover:bg-[#C8233C] disabled:opacity-50 text-white text-sm font-bold smooth-t"
+          >
+            {unlocking ? 'جاري التحقق...' : 'دخول'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
       <div className="max-w-5xl mx-auto space-y-7">
@@ -509,9 +609,16 @@ export function CockpitWorkspace() {
         ) : null}
 
         {loading || !board ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-            <div className="lg:col-span-7 focus-monolith rounded-3xl h-80 animate-pulse" />
-            <div className="lg:col-span-5 safety-rail rounded-3xl h-80 animate-pulse" />
+          <div className="space-y-4">
+            {slowLoad ? (
+              <div className="rounded-2xl px-4 py-2.5 bg-white/[0.04] border border-white/10 text-xs text-[#C8BFC3] text-center">
+                جاري إيقاظ الخادم بهدوء... قد يستغرق الأمر بضع ثوانٍ عند أول فتح.
+              </div>
+            ) : null}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+              <div className="lg:col-span-7 focus-monolith rounded-3xl h-80 animate-pulse" />
+              <div className="lg:col-span-5 safety-rail rounded-3xl h-80 animate-pulse" />
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
