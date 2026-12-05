@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
+  FocusSessionEntity,
   GoalEntity,
   ParkedCaptureEntity,
   SavePointEntity,
@@ -19,6 +20,7 @@ import { TasksService } from './tasks.service';
       GoalEntity,
       ParkedCaptureEntity,
       SavePointEntity,
+      FocusSessionEntity,
     ]),
     AiModule,
   ],

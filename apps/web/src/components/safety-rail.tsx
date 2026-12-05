@@ -2,18 +2,19 @@
 
 import {
   CockpitBoardDto,
+  FocusStatsDto,
   GoalDto,
   GoalHorizon,
-  GoalStatus,
-  TaskBucket,
   TaskDto,
 } from '@adhd-sec-brain/shared';
 import { FormEvent, useState } from 'react';
+import { FocusStatsPanel } from './focus-stats-panel';
 
-export type RailTab = 'today' | 'goals' | 'checkpoints' | 'parking' | 'later';
+export type RailTab = 'today' | 'focus' | 'goals' | 'checkpoints' | 'parking' | 'later';
 
 interface Props {
   board: CockpitBoardDto;
+  focusStats: FocusStatsDto | null;
   dimmed: boolean;
   activeTab: RailTab;
   onTabChange: (tab: RailTab) => void;
@@ -34,6 +35,7 @@ interface Props {
 
 export function SafetyRail({
   board,
+  focusStats,
   dimmed,
   activeTab,
   onTabChange,
@@ -59,6 +61,10 @@ export function SafetyRail({
 
   const tabs: Array<{ key: RailTab; label: string }> = [
     { key: 'today', label: `اليوم (${board.focusCapCount}/٣)` },
+    {
+      key: 'focus',
+      label: focusStats ? `التركيز (${focusStats.todayMinutes} د)` : 'التركيز',
+    },
     { key: 'goals', label: `الأهداف (${board.goals.spotlight.length}/٣)` },
     { key: 'checkpoints', label: `متابعة ٤٨س (${board.upcomingCheckpoints.length})` },
     { key: 'parking', label: `موقف الأفكار (${board.parkingLot.length})` },
@@ -220,6 +226,9 @@ export function SafetyRail({
             )}
           </div>
         ) : null}
+
+        {/* Tab: Focus Sessions & Rhythm */}
+        {activeTab === 'focus' ? <FocusStatsPanel stats={focusStats} /> : null}
 
         {/* Tab 2: Life Goals (Short & Long + Spotlight Cap 3) */}
         {activeTab === 'goals' ? (

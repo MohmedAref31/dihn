@@ -1,6 +1,9 @@
 import {
   CockpitBoardDto,
   DEFAULT_WORKSPACE_ID,
+  FocusSessionMode,
+  FocusSessionStatus,
+  FocusStatsDto,
   GoalHorizon,
   GoalStatus,
   TaskBucket,
@@ -11,6 +14,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import { AI_PROVIDERS } from '../src/modules/ai/ai-provider.port';
 
 describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
   jest.setTimeout(15000);
@@ -18,11 +22,12 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    process.env.AI_PROVIDER_ORDER = 'deterministic';
-
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(AI_PROVIDERS)
+      .useValue([])
+      .compile();
 
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(
@@ -40,7 +45,7 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      `TRUNCATE TABLE "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goals" CASCADE`,
+      `TRUNCATE TABLE "focus_sessions", "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goals" CASCADE`,
     );
   });
 
@@ -233,5 +238,66 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
       DEFAULT_WORKSPACE_ID,
     ]);
     expect(ws).toHaveLength(1);
+  });
+
+  it('tracks Focus Sessions across start, extend, pause/resume, finish, and Logical Day stats', async () => {
+    const goalRes = await request(app.getHttpServer())
+      .post('/goals')
+      .send({ title: 'إتقان الإنجليزية', horizon: GoalHorizon.LONG })
+      .expect(201);
+
+    const dumpRes = await request(app.getHttpServer())
+      .post('/brain-dumps')
+      .send({ rawText: 'لازم أراجع كلمات اليوم' })
+      .expect(201);
+    const taskId = dumpRes.body.createdTasks[0].id as string;
+
+    await request(app.getHttpServer())
+      .patch(`/tasks/${taskId}`)
+      .send({ goalId: goalRes.body.id })
+      .expect(200);
+
+    const started = await request(app.getHttpServer())
+      .post('/focus/sessions/start')
+      .send({ mode: FocusSessionMode.SPARK, plannedSeconds: 120 })
+      .expect(201);
+    expect(started.body.taskId).toBe(taskId);
+    expect(started.body.goalId).toBe(goalRes.body.id);
+    expect(started.body.status).toBe(FocusSessionStatus.ACTIVE);
+
+    const extended = await request(app.getHttpServer())
+      .post(`/focus/sessions/${started.body.id}/extend`)
+      .send({ addSeconds: 900 })
+      .expect(201);
+    expect(extended.body.mode).toBe(FocusSessionMode.TIMED);
+    expect(extended.body.plannedSeconds).toBe(1020);
+
+    const paused = await request(app.getHttpServer())
+      .post(`/focus/sessions/${started.body.id}/pause`)
+      .expect(201);
+    expect(paused.body.status).toBe(FocusSessionStatus.PAUSED);
+
+    const resumed = await request(app.getHttpServer())
+      .post(`/focus/sessions/${started.body.id}/resume`)
+      .expect(201);
+    expect(resumed.body.status).toBe(FocusSessionStatus.ACTIVE);
+
+    const finished = await request(app.getHttpServer())
+      .post(`/focus/sessions/${started.body.id}/finish`)
+      .send({ status: FocusSessionStatus.COMPLETED, overrideMinutes: 15 })
+      .expect(201);
+    expect(finished.body.actualSeconds).toBe(900);
+
+    const statsRes = await request(app.getHttpServer())
+      .get('/focus/stats')
+      .set('x-timezone', 'Africa/Cairo')
+      .expect(200);
+    const stats = statsRes.body as FocusStatsDto;
+    expect(stats.activeSession).toBeNull();
+    expect(stats.todayMinutes).toBe(15);
+    expect(stats.todaySessionsCount).toBe(1);
+    expect(stats.activeDaysLast7).toBe(1);
+    expect(stats.last7Days).toHaveLength(7);
+    expect(stats.byGoal[0].goalTitle).toBe('إتقان الإنجليزية');
   });
 });

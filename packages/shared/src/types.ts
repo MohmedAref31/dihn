@@ -1,5 +1,7 @@
 import {
   BrainDumpSource,
+  FocusSessionMode,
+  FocusSessionStatus,
   GoalHorizon,
   GoalStatus,
   MicroStepKind,
@@ -104,4 +106,46 @@ export interface DriftedResponseDto {
 export interface CreateBrainDumpRequest {
   rawText: string;
   source?: BrainDumpSource;
+}
+
+export interface FocusSessionDto {
+  id: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  goalId: string | null;
+  goalTitle: string | null;
+  mode: FocusSessionMode;
+  status: FocusSessionStatus;
+  plannedSeconds: number | null;
+  actualSeconds: number;
+  totalPausedSeconds: number;
+  startedAt: string;
+  pausedAt: string | null;
+  endedAt: string | null;
+  needsDurationConfirm: boolean;
+}
+
+export interface DailyFocusBucketDto {
+  dateKey: string;
+  labelAr: string;
+  minutes: number;
+  sessionsCount: number;
+}
+
+export interface GoalFocusBreakdownDto {
+  goalId: string | null;
+  goalTitle: string;
+  minutes: number;
+  sessionsCount: number;
+}
+
+export interface FocusStatsDto {
+  activeSession: FocusSessionDto | null;
+  todayMinutes: number;
+  todaySessionsCount: number;
+  activeDaysLast7: number;
+  peakWindowLabelAr: string | null;
+  last7Days: DailyFocusBucketDto[];
+  byGoal: GoalFocusBreakdownDto[];
+  recentSessions: FocusSessionDto[];
 }

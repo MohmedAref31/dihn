@@ -3,6 +3,10 @@ import {
   BrainDumpSource,
   CockpitBoardDto,
   DriftedResponseDto,
+  FocusSessionDto,
+  FocusSessionMode,
+  FocusSessionStatus,
+  FocusStatsDto,
   GoalDto,
   GoalHorizon,
   GoalStatus,
@@ -177,6 +181,54 @@ export const dihnApi = {
     return apiFetch<SavePointDto>('/focus/save-point', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  getFocusStats(): Promise<FocusStatsDto> {
+    return apiFetch<FocusStatsDto>('/focus/stats');
+  },
+
+  startFocusSession(payload: {
+    taskId?: string;
+    freeSession?: boolean;
+    mode: FocusSessionMode;
+    plannedSeconds?: number;
+  }): Promise<FocusSessionDto> {
+    return apiFetch<FocusSessionDto>('/focus/sessions/start', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  pauseFocusSession(sessionId: string): Promise<FocusSessionDto> {
+    return apiFetch<FocusSessionDto>(`/focus/sessions/${sessionId}/pause`, {
+      method: 'POST',
+    });
+  },
+
+  resumeFocusSession(sessionId: string): Promise<FocusSessionDto> {
+    return apiFetch<FocusSessionDto>(`/focus/sessions/${sessionId}/resume`, {
+      method: 'POST',
+    });
+  },
+
+  extendFocusSession(
+    sessionId: string,
+    payload: { addSeconds?: number; switchToOpen?: boolean },
+  ): Promise<FocusSessionDto> {
+    return apiFetch<FocusSessionDto>(`/focus/sessions/${sessionId}/extend`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  finishFocusSession(
+    sessionId: string,
+    payload?: { status?: FocusSessionStatus; overrideMinutes?: number },
+  ): Promise<FocusSessionDto> {
+    return apiFetch<FocusSessionDto>(`/focus/sessions/${sessionId}/finish`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
     });
   },
 };

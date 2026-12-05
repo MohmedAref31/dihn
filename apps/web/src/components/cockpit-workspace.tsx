@@ -4,6 +4,9 @@ import {
   BrainDumpResultDto,
   BrainDumpSource,
   CockpitBoardDto,
+  FocusSessionMode,
+  FocusSessionStatus,
+  FocusStatsDto,
   GoalHorizon,
   GoalStatus,
   TaskBucket,
@@ -27,18 +30,22 @@ interface ToastState {
 
 export function CockpitWorkspace() {
   const [board, setBoard] = useState<CockpitBoardDto | null>(null);
+  const [focusStats, setFocusStats] = useState<FocusStatsDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittingDump, setSubmittingDump] = useState(false);
   const [lastTriage, setLastTriage] = useState<BrainDumpResultDto | null>(null);
   const [activeTab, setActiveTab] = useState<RailTab>('today');
-  const [timerRunning, setTimerRunning] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const refreshBoard = useCallback(async () => {
     try {
-      const next = await dihnApi.getBoard();
-      setBoard(next);
+      const [nextBoard, nextStats] = await Promise.all([
+        dihnApi.getBoard(),
+        dihnApi.getFocusStats(),
+      ]);
+      setBoard(nextBoard);
+      setFocusStats(nextStats);
       setErrorMsg(null);
     } catch (err) {
       setErrorMsg(
@@ -313,12 +320,62 @@ export function CockpitWorkspace() {
     });
   };
 
+  const handleStartSession = async (
+    mode: FocusSessionMode,
+    plannedSeconds?: number,
+    freeSession = false,
+  ) => {
+    await dihnApi.startFocusSession({
+      taskId: !freeSession ? board?.nowTask?.id : undefined,
+      freeSession,
+      mode,
+      plannedSeconds,
+    });
+    await refreshBoard();
+  };
+
+  const handlePauseSession = async (sessionId: string) => {
+    await dihnApi.pauseFocusSession(sessionId);
+    await refreshBoard();
+  };
+
+  const handleResumeSession = async (sessionId: string) => {
+    await dihnApi.resumeFocusSession(sessionId);
+    await refreshBoard();
+  };
+
+  const handleExtendSession = async (
+    sessionId: string,
+    opts: { addSeconds?: number; switchToOpen?: boolean },
+  ) => {
+    await dihnApi.extendFocusSession(sessionId, opts);
+    await refreshBoard();
+    showToast('ممتاز! واصل الزخم — الجلسة مستمرة.');
+  };
+
+  const handleFinishSession = async (
+    sessionId: string,
+    opts?: { status?: FocusSessionStatus; overrideMinutes?: number },
+  ) => {
+    const finished = await dihnApi.finishFocusSession(sessionId, opts);
+    await refreshBoard();
+    if (finished.actualSeconds >= 60) {
+      const mins = Math.max(1, Math.round(finished.actualSeconds / 60));
+      showToast(`سُجّلت ${mins} دقيقة تركيز في إيقاعك اليوم.`);
+    } else {
+      showToast('تم إغلاق الجلسة (أقل من دقيقة لا يُحسب).');
+    }
+  };
+
   const upcomingForNow =
     board?.nowTask && board.upcomingCheckpoints
       ? board.upcomingCheckpoints.find(
           (c) => c.kind === 'TASK' && c.id === board.nowTask?.id,
         )
       : undefined;
+
+  const isFocusDimmed =
+    focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
 
   return (
     <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
@@ -385,8 +442,13 @@ export function CockpitWorkspace() {
                     ? `متابعة خلال ${upcomingForNow.hoursRemaining} ساعة`
                     : null
                 }
-                timerRunning={timerRunning}
-                onToggleTimer={setTimerRunning}
+                activeSession={focusStats?.activeSession ?? null}
+                focusDimmed={Boolean(isFocusDimmed)}
+                onStartSession={handleStartSession}
+                onPauseSession={handlePauseSession}
+                onResumeSession={handleResumeSession}
+                onExtendSession={handleExtendSession}
+                onFinishSession={handleFinishSession}
                 onStuck={handleStuck}
                 onDrifted={handleDrifted}
                 onOpenClose10={handleOpenClose10}
@@ -405,7 +467,8 @@ export function CockpitWorkspace() {
             <div className="lg:col-span-5">
               <SafetyRail
                 board={board}
-                dimmed={timerRunning}
+                focusStats={focusStats}
+                dimmed={Boolean(isFocusDimmed)}
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
                 onSavePoint={handleSavePoint}

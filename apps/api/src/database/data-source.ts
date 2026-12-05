@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import {
   BrainDumpEntity,
+  FocusSessionEntity,
   GoalEntity,
   ParkedCaptureEntity,
   SavePointEntity,
@@ -12,6 +13,7 @@ import {
 } from './entities/index';
 import { InitialSchema1700000000001 } from './migrations/1700000000001-InitialSchema';
 import { AddWorkspaceIdToMicroSteps1700000000002 } from './migrations/1700000000002-AddWorkspaceIdToMicroSteps';
+import { AddFocusSessions1700000000003 } from './migrations/1700000000003-AddFocusSessions';
 
 function loadRootEnv(): void {
   const candidates = [
@@ -47,11 +49,13 @@ export const DATABASE_ENTITIES = [
   TaskMicroStepEntity,
   ParkedCaptureEntity,
   SavePointEntity,
+  FocusSessionEntity,
 ];
 
 export const DATABASE_MIGRATIONS = [
   InitialSchema1700000000001,
   AddWorkspaceIdToMicroSteps1700000000002,
+  AddFocusSessions1700000000003,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {

@@ -39,6 +39,7 @@ import {
   TaskMicroStepEntity,
 } from '../../database/entities/index';
 import { AiPrompts } from '../ai/ai-prompts';
+import { closeActiveSessionsForTask } from '../focus/focus-session.helper';
 import { AiRouterService } from '../ai/ai-router.service';
 import { ToggleMicroStepDto, UpdateTaskDto } from './tasks.dto';
 
@@ -394,6 +395,7 @@ export class TasksService {
       }
 
       if (previousBucket === TaskBucket.NOW) {
+        await closeActiveSessionsForTask(manager, workspaceId, task.id, now);
         const nextQueued = await taskRepo.findOne({
           where: { workspaceId, bucket: TaskBucket.TODAY },
           order: { sortOrder: 'ASC', createdAt: 'ASC' },
@@ -412,6 +414,7 @@ export class TasksService {
         where: { workspaceId, bucket: TaskBucket.NOW, id: Not(task.id) },
       });
       if (currentNow) {
+        await closeActiveSessionsForTask(manager, workspaceId, currentNow.id, now);
         const todayCount = await taskRepo.count({
           where: { workspaceId, bucket: TaskBucket.TODAY, id: Not(task.id) },
         });

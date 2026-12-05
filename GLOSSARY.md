@@ -87,3 +87,21 @@ _Avoid_: Bookmark, Draft, Session Note, Log
 **Stale Task**:
 A **Task** remaining open from a previous **Logical Day** that enters a zero-shame reset prompt (`Keep Today`, `Parking Lot`, or `Let Go`).
 _Avoid_: Overdue Task, Failed Task, Late Item
+
+### Focus Sessions & Rhythm
+
+**Focus Session**:
+A persisted, pause-aware work block attached to a **Now Task** (and its **Goal**) or run freely without a task, recording every real focused minute without shame for early stops.
+_Avoid_: Pomodoro, Sprint, Time Log
+
+**Ignition Spark**:
+A two-minute entry **Focus Session** used solely to break activation paralysis and optionally flow directly into a longer focus block.
+_Avoid_: Mini-timer, Warmup
+
+**Focus Rhythm**:
+A calm seven-day view of actual focused minutes across **Logical Days**, replacing stressful daily streak counters.
+_Avoid_: Streak, Burnout Meter, Score
+
+**Peak Focus Window**:
+The time-of-day window in which the user historically accumulates their highest focused minutes across completed **Focus Sessions**.
+_Avoid_: Prime Time, Productivity Score
