@@ -73,6 +73,27 @@ export function getLogicalDayStart(now: Date, timeZone: string): Date {
   );
 }
 
+export function getLogicalDateKey(now: Date, timeZone: string): string {
+  const parts = getZonedParts(now, timeZone);
+  const baseDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  if (parts.hour < LOGICAL_DAY_START_HOUR) {
+    baseDate.setUTCDate(baseDate.getUTCDate() - 1);
+  }
+  const y = baseDate.getUTCFullYear();
+  const m = String(baseDate.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(baseDate.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getLogicalDayOfWeek(now: Date, timeZone: string): number {
+  const parts = getZonedParts(now, timeZone);
+  const baseDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  if (parts.hour < LOGICAL_DAY_START_HOUR) {
+    baseDate.setUTCDate(baseDate.getUTCDate() - 1);
+  }
+  return baseDate.getUTCDay();
+}
+
 export function isFromPreviousLogicalDay(
   lastTouchedAt: Date,
   now: Date,

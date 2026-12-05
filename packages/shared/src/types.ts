@@ -5,6 +5,7 @@ import {
   GoalHorizon,
   GoalStatus,
   MicroStepKind,
+  RecurrenceCadence,
   TaskBucket,
 } from './enums';
 
@@ -26,6 +27,18 @@ export interface SavePointDto {
   createdAt: string;
 }
 
+export interface RecurringStepDto {
+  id: string;
+  goalId: string;
+  title: string;
+  entryStep: string;
+  estimatedMinutes: number;
+  cadence: RecurrenceCadence;
+  isActive: boolean;
+  completedToday: boolean;
+  createdAt: string;
+}
+
 export interface GoalDto {
   id: string;
   title: string;
@@ -35,6 +48,7 @@ export interface GoalDto {
   checkpointAt: string | null;
   completedStepsCount: number;
   openTasksCount: number;
+  recurringSteps: RecurringStepDto[];
   createdAt: string;
 }
 
@@ -42,6 +56,8 @@ export interface TaskDto {
   id: string;
   goalId: string | null;
   goalTitle: string | null;
+  recurringStepId: string | null;
+  isRecurring: boolean;
   title: string;
   bucket: TaskBucket;
   entryStep: string;

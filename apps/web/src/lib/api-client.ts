@@ -12,6 +12,8 @@ import {
   GoalStatus,
   MicroStepDto,
   ParkedCaptureDto,
+  RecurrenceCadence,
+  RecurringStepDto,
   SavePointDto,
   TaskBucket,
   TaskDto,
@@ -229,6 +231,42 @@ export const dihnApi = {
     return apiFetch<FocusSessionDto>(`/focus/sessions/${sessionId}/finish`, {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  createRecurringStep(
+    goalId: string,
+    payload: {
+      title: string;
+      entryStep?: string;
+      estimatedMinutes?: number;
+      cadence?: RecurrenceCadence;
+    },
+  ): Promise<RecurringStepDto> {
+    return apiFetch<RecurringStepDto>(`/goals/${goalId}/recurring-steps`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateRecurringStep(
+    goalId: string,
+    stepId: string,
+    payload: {
+      title?: string;
+      cadence?: RecurrenceCadence;
+      isActive?: boolean;
+    },
+  ): Promise<RecurringStepDto> {
+    return apiFetch<RecurringStepDto>(`/goals/${goalId}/recurring-steps/${stepId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteRecurringStep(goalId: string, stepId: string): Promise<{ deleted: true }> {
+    return apiFetch<{ deleted: true }>(`/goals/${goalId}/recurring-steps/${stepId}`, {
+      method: 'DELETE',
     });
   },
 };

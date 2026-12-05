@@ -40,6 +40,10 @@ _Avoid_: Active Project, Top Goal, Pinned Goal
 A **Goal** safely resting off the active focus radar so it remains preserved without competing against the three **Spotlight Goals**.
 _Avoid_: Abandoned Goal, Backlog Project, Archived Goal
 
+**Recurring Step**:
+A reusable daily or weekday **Task** template owned by a **Goal** that materializes once per **Logical Day** only when its **Goal** is a **Spotlight Goal**, silently retiring missed prior copies without guilt.
+_Avoid_: Habit Rule, Cron Task, Recurring Ticket
+
 ### Focus & Execution
 
 **Focus Cap**:

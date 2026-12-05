@@ -9,6 +9,7 @@ import {
   FocusStatsDto,
   GoalHorizon,
   GoalStatus,
+  RecurrenceCadence,
   TaskBucket,
   TaskDto,
 } from '@adhd-sec-brain/shared';
@@ -367,6 +368,32 @@ export function CockpitWorkspace() {
     }
   };
 
+  const handleCreateRecurringStep = async (
+    goalId: string,
+    title: string,
+    cadence: RecurrenceCadence,
+  ) => {
+    await dihnApi.createRecurringStep(goalId, { title, cadence });
+    await refreshBoard();
+    showToast('أُضيفت الخطوة اليومية وستظهر تلقائياً في مساحتك.');
+  };
+
+  const handleToggleRecurringStep = async (
+    goalId: string,
+    stepId: string,
+    isActive: boolean,
+  ) => {
+    await dihnApi.updateRecurringStep(goalId, stepId, { isActive });
+    await refreshBoard();
+    showToast(isActive ? 'تم استئناف الخطوة اليومية.' : 'تم إيقاف الخطوة اليومية مؤقتاً.');
+  };
+
+  const handleDeleteRecurringStep = async (goalId: string, stepId: string) => {
+    await dihnApi.deleteRecurringStep(goalId, stepId);
+    await refreshBoard();
+    showToast('تم حذف الخطوة المتكررة.');
+  };
+
   const upcomingForNow =
     board?.nowTask && board.upcomingCheckpoints
       ? board.upcomingCheckpoints.find(
@@ -480,6 +507,9 @@ export function CockpitWorkspace() {
                 onGoalNextStep={handleGoalNextStep}
                 onSwapGoalToSpotlight={handleSwapGoalToSpotlight}
                 onCompleteGoal={handleCompleteGoal}
+                onCreateRecurringStep={handleCreateRecurringStep}
+                onToggleRecurringStep={handleToggleRecurringStep}
+                onDeleteRecurringStep={handleDeleteRecurringStep}
               />
             </div>
           </div>

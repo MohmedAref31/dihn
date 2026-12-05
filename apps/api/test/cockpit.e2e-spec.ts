@@ -6,6 +6,7 @@ import {
   FocusStatsDto,
   GoalHorizon,
   GoalStatus,
+  RecurrenceCadence,
   TaskBucket,
 } from '@adhd-sec-brain/shared';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -45,7 +46,7 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      `TRUNCATE TABLE "focus_sessions", "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goals" CASCADE`,
+      `TRUNCATE TABLE "focus_sessions", "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goal_recurring_steps", "goals" CASCADE`,
     );
   });
 
@@ -299,5 +300,90 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
     expect(stats.activeDaysLast7).toBe(1);
     expect(stats.last7Days).toHaveLength(7);
     expect(stats.byGoal[0].goalTitle).toBe('إتقان الإنجليزية');
+  });
+
+  it('materializes daily recurring Goal steps without duplicates, retires stale days, and tracks completedToday', async () => {
+    const goalRes = await request(app.getHttpServer())
+      .post('/goals')
+      .send({ title: 'اللياقة اليومية', horizon: GoalHorizon.LONG })
+      .expect(201);
+
+    const stepRes = await request(app.getHttpServer())
+      .post(`/goals/${goalRes.body.id}/recurring-steps`)
+      .send({
+        title: 'مشي 15 دقيقة',
+        entryStep: 'ارتدِ الحذاء الرياضي وابدأ عند الباب',
+        estimatedMinutes: 15,
+        cadence: RecurrenceCadence.DAILY,
+      })
+      .expect(201);
+
+    const firstBoard = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const firstBody = firstBoard.body as CockpitBoardDto;
+    const allFirstTasks = [
+      ...(firstBody.nowTask ? [firstBody.nowTask] : []),
+      ...firstBody.todayQueue,
+      ...firstBody.later,
+    ];
+    const spawned = allFirstTasks.filter((t) => t.recurringStepId === stepRes.body.id);
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0].isRecurring).toBe(true);
+
+    // Repeated GET /tasks/board must not duplicate today's task
+    const secondBoard = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const secondBody = secondBoard.body as CockpitBoardDto;
+    const allSecondTasks = [
+      ...(secondBody.nowTask ? [secondBody.nowTask] : []),
+      ...secondBody.todayQueue,
+      ...secondBody.later,
+    ];
+    expect(allSecondTasks.filter((t) => t.recurringStepId === stepRes.body.id)).toHaveLength(1);
+
+    // Age the spawned task + step to a previous Logical Day (in LATER so 3 brain-dump tasks fill Focus Cap = 3)
+    await dataSource.query(
+      `UPDATE tasks SET recurring_logical_date = '2020-01-01', bucket = 'LATER' WHERE id = $1`,
+      [spawned[0].id],
+    );
+    await dataSource.query(
+      `UPDATE goal_recurring_steps SET last_spawned_logical_date = '2020-01-01' WHERE id = $1`,
+      [stepRes.body.id],
+    );
+    await request(app.getHttpServer())
+      .post('/brain-dumps')
+      .send({
+        rawText: 'لازم أراجع التقرير اليوم، ولازم أبعت الرد اليوم، ولازم أنسق الموعد اليوم',
+      })
+      .expect(201);
+
+    const rolloverBoard = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const rolloverBody = rolloverBoard.body as CockpitBoardDto;
+
+    // Prior recurring task retired silently to LET_GO (and not shown in staleYesterday)
+    const [retiredRow] = await dataSource.query(`SELECT bucket FROM tasks WHERE id = $1`, [
+      spawned[0].id,
+    ]);
+    expect(retiredRow.bucket).toBe(TaskBucket.LET_GO);
+    expect(rolloverBody.staleYesterday.some((t) => t.id === spawned[0].id)).toBe(false);
+
+    // Fresh task spawned cleanly into LATER because Focus Cap = 3 is full
+    const freshInLater = rolloverBody.later.filter((t) => t.recurringStepId === stepRes.body.id);
+    expect(freshInLater).toHaveLength(1);
+
+    // Complete today's recurring task -> completedToday becomes true and no respawn occurs
+    await request(app.getHttpServer())
+      .patch(`/tasks/${freshInLater[0].id}`)
+      .send({ bucket: TaskBucket.DONE })
+      .expect(200);
+
+    const doneBoard = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const doneBody = doneBoard.body as CockpitBoardDto;
+    expect(doneBody.goals.spotlight[0].completedStepsCount).toBe(1);
+    expect(doneBody.goals.spotlight[0].recurringSteps[0].completedToday).toBe(true);
+    const activeRespawns = [
+      ...(doneBody.nowTask ? [doneBody.nowTask] : []),
+      ...doneBody.todayQueue,
+      ...doneBody.later,
+    ].filter((t) => t.recurringStepId === stepRes.body.id);
+    expect(activeRespawns).toHaveLength(0);
   });
 });

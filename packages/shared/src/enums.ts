@@ -61,3 +61,8 @@ export enum FocusSessionStatus {
   COMPLETED = 'COMPLETED',
   ENDED_EARLY = 'ENDED_EARLY',
 }
+
+export enum RecurrenceCadence {
+  DAILY = 'DAILY',
+  WEEKDAYS = 'WEEKDAYS',
+}

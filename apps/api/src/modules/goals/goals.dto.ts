@@ -1,11 +1,15 @@
-import { GoalHorizon, GoalStatus } from '@adhd-sec-brain/shared';
+import { GoalHorizon, GoalStatus, RecurrenceCadence } from '@adhd-sec-brain/shared';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 
@@ -45,4 +49,42 @@ export class UpdateGoalDto {
   @IsOptional()
   @IsUUID()
   swapWithGoalId?: string;
+}
+
+export class CreateRecurringStepDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(240)
+  title!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  entryStep?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  estimatedMinutes?: number;
+
+  @IsOptional()
+  @IsEnum(RecurrenceCadence)
+  cadence?: RecurrenceCadence;
+}
+
+export class UpdateRecurringStepDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(240)
+  title?: string;
+
+  @IsOptional()
+  @IsEnum(RecurrenceCadence)
+  cadence?: RecurrenceCadence;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }

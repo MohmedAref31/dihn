@@ -2,11 +2,13 @@ import {
   GoalDto,
   MicroStepDto,
   ParkedCaptureDto,
+  RecurringStepDto,
   SavePointDto,
   TaskDto,
 } from '@adhd-sec-brain/shared';
 import {
   GoalEntity,
+  GoalRecurringStepEntity,
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
@@ -38,7 +40,30 @@ export function toSavePointDto(
   };
 }
 
-export function toGoalDto(goal: GoalEntity, openTasksCount = 0): GoalDto {
+export function toRecurringStepDto(
+  step: GoalRecurringStepEntity,
+  todayLogicalDate?: string,
+): RecurringStepDto {
+  return {
+    id: step.id,
+    goalId: step.goalId,
+    title: step.title,
+    entryStep: step.entryStep,
+    estimatedMinutes: step.estimatedMinutes,
+    cadence: step.cadence,
+    isActive: step.isActive,
+    completedToday: Boolean(
+      todayLogicalDate && step.lastCompletedLogicalDate === todayLogicalDate,
+    ),
+    createdAt: step.createdAt.toISOString(),
+  };
+}
+
+export function toGoalDto(
+  goal: GoalEntity,
+  openTasksCount = 0,
+  recurringSteps: RecurringStepDto[] = [],
+): GoalDto {
   return {
     id: goal.id,
     title: goal.title,
@@ -48,6 +73,7 @@ export function toGoalDto(goal: GoalEntity, openTasksCount = 0): GoalDto {
     checkpointAt: goal.checkpointAt ? goal.checkpointAt.toISOString() : null,
     completedStepsCount: goal.completedStepsCount,
     openTasksCount,
+    recurringSteps,
     createdAt: goal.createdAt.toISOString(),
   };
 }
@@ -82,6 +108,8 @@ export function toTaskDto(
     id: task.id,
     goalId: task.goalId,
     goalTitle: options?.goalTitle ?? task.goal?.title ?? null,
+    recurringStepId: task.recurringStepId ?? null,
+    isRecurring: Boolean(task.recurringStepId),
     title: task.title,
     bucket: task.bucket,
     entryStep: task.entryStep,

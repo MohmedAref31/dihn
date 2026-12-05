@@ -371,6 +371,11 @@ export function NowFocusMonolith({
               من هدف: {nowTask.goalTitle}
             </span>
           ) : null}
+          {nowTask.isRecurring ? (
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-[#FDA4AF]">
+              ↻ يومي
+            </span>
+          ) : null}
           {upcomingHoursLabel ? (
             <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E09F3E]/12 text-[#E9B45D]">
               {upcomingHoursLabel}

@@ -24,15 +24,18 @@ import {
   toGoalDto,
   toMicroStepDto,
   toParkedCaptureDto,
+  toRecurringStepDto,
   toSavePointDto,
   toTaskDto,
 } from '../../common/mappers/domain-mappers';
 import {
   computeCheckpointAt,
+  getLogicalDateKey,
   isFromPreviousLogicalDay,
 } from '../../common/utils/logical-day.util';
 import {
   GoalEntity,
+  GoalRecurringStepEntity,
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
@@ -41,6 +44,7 @@ import {
 import { AiPrompts } from '../ai/ai-prompts';
 import { closeActiveSessionsForTask } from '../focus/focus-session.helper';
 import { AiRouterService } from '../ai/ai-router.service';
+import { spawnTaskForRecurringStep } from '../goals/recurring-materializer.helper';
 import { ToggleMicroStepDto, UpdateTaskDto } from './tasks.dto';
 
 @Injectable()
@@ -52,6 +56,8 @@ export class TasksService {
     private readonly stepRepo: Repository<TaskMicroStepEntity>,
     @InjectRepository(GoalEntity)
     private readonly goalRepo: Repository<GoalEntity>,
+    @InjectRepository(GoalRecurringStepEntity)
+    private readonly recurringRepo: Repository<GoalRecurringStepEntity>,
     @InjectRepository(ParkedCaptureEntity)
     private readonly parkedRepo: Repository<ParkedCaptureEntity>,
     @InjectRepository(SavePointEntity)
@@ -62,31 +68,39 @@ export class TasksService {
 
   async getBoard(workspaceId: string, timezone: string): Promise<CockpitBoardDto> {
     const now = new Date();
+    const todayKey = getLogicalDateKey(now, timezone);
 
-    const [openTasks, goals, parkedCaptures, latestSavePointRow] = await Promise.all([
-      this.taskRepo.find({
-        where: {
-          workspaceId,
-          bucket: In([TaskBucket.NOW, TaskBucket.TODAY, TaskBucket.LATER]),
-        },
-        order: { sortOrder: 'ASC', createdAt: 'ASC' },
-      }),
-      this.goalRepo.find({
-        where: {
-          workspaceId,
-          status: In([GoalStatus.SPOTLIGHT, GoalStatus.PAUSED]),
-        },
-        order: { createdAt: 'ASC' },
-      }),
-      this.parkedRepo.find({
-        where: { workspaceId, promotedTaskId: IsNull() },
-        order: { createdAt: 'DESC' },
-      }),
-      this.savePointRepo.findOne({
-        where: { workspaceId },
-        order: { createdAt: 'DESC' },
-      }),
-    ]);
+    await this.materializeDailyGoalSteps(workspaceId, timezone, now, todayKey);
+
+    const [openTasks, goals, recurringSteps, parkedCaptures, latestSavePointRow] =
+      await Promise.all([
+        this.taskRepo.find({
+          where: {
+            workspaceId,
+            bucket: In([TaskBucket.NOW, TaskBucket.TODAY, TaskBucket.LATER]),
+          },
+          order: { sortOrder: 'ASC', createdAt: 'ASC' },
+        }),
+        this.goalRepo.find({
+          where: {
+            workspaceId,
+            status: In([GoalStatus.SPOTLIGHT, GoalStatus.PAUSED]),
+          },
+          order: { createdAt: 'ASC' },
+        }),
+        this.recurringRepo.find({
+          where: { workspaceId },
+          order: { createdAt: 'ASC' },
+        }),
+        this.parkedRepo.find({
+          where: { workspaceId, promotedTaskId: IsNull() },
+          order: { createdAt: 'DESC' },
+        }),
+        this.savePointRepo.findOne({
+          where: { workspaceId },
+          order: { createdAt: 'DESC' },
+        }),
+      ]);
 
     const taskIds = openTasks.map((t) => t.id);
     const [steps, savePoints] =
@@ -140,6 +154,7 @@ export class TasksService {
     const staleYesterday = openTasks
       .filter(
         (t) =>
+          t.recurringStepId === null &&
           (t.bucket === TaskBucket.NOW || t.bucket === TaskBucket.TODAY) &&
           isFromPreviousLogicalDay(t.lastTouchedAt, now, timezone),
       )
@@ -151,12 +166,31 @@ export class TasksService {
         }),
       );
 
+    const recurringByGoal = new Map<string, ReturnType<typeof toRecurringStepDto>[]>();
+    for (const r of recurringSteps) {
+      const list = recurringByGoal.get(r.goalId) ?? [];
+      list.push(toRecurringStepDto(r, todayKey));
+      recurringByGoal.set(r.goalId, list);
+    }
+
     const spotlightGoals = goals
       .filter((g) => g.status === GoalStatus.SPOTLIGHT)
-      .map((g) => toGoalDto(g, openTaskCountByGoal.get(g.id) ?? 0));
+      .map((g) =>
+        toGoalDto(
+          g,
+          openTaskCountByGoal.get(g.id) ?? 0,
+          recurringByGoal.get(g.id) ?? [],
+        ),
+      );
     const pausedGoals = goals
       .filter((g) => g.status === GoalStatus.PAUSED)
-      .map((g) => toGoalDto(g, openTaskCountByGoal.get(g.id) ?? 0));
+      .map((g) =>
+        toGoalDto(
+          g,
+          openTaskCountByGoal.get(g.id) ?? 0,
+          recurringByGoal.get(g.id) ?? [],
+        ),
+      );
 
     const upcomingCheckpoints = this.buildCheckpoints(now, openTasks, goals);
 
@@ -383,6 +417,16 @@ export class TasksService {
           await goalRepo.save(goal);
         }
       }
+      if (task.recurringStepId && task.recurringLogicalDate) {
+        const recurringRepo = manager.getRepository(GoalRecurringStepEntity);
+        const rec = await recurringRepo.findOne({
+          where: { id: task.recurringStepId, workspaceId },
+        });
+        if (rec && rec.lastCompletedLogicalDate === task.recurringLogicalDate) {
+          rec.lastCompletedLogicalDate = null;
+          await recurringRepo.save(rec);
+        }
+      }
     }
 
     if (nextBucket === TaskBucket.DONE || nextBucket === TaskBucket.LET_GO) {
@@ -392,6 +436,13 @@ export class TasksService {
 
       if (nextBucket === TaskBucket.DONE && task.goalId) {
         await goalRepo.increment({ id: task.goalId, workspaceId }, 'completedStepsCount', 1);
+      }
+
+      if (nextBucket === TaskBucket.DONE && task.recurringStepId && task.recurringLogicalDate) {
+        await manager.getRepository(GoalRecurringStepEntity).update(
+          { id: task.recurringStepId, workspaceId },
+          { lastCompletedLogicalDate: task.recurringLogicalDate },
+        );
       }
 
       if (previousBucket === TaskBucket.NOW) {
@@ -523,5 +574,55 @@ export class TasksService {
     return items.sort(
       (a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime(),
     );
+  }
+
+  private async materializeDailyGoalSteps(
+    workspaceId: string,
+    timezone: string,
+    now: Date,
+    todayKey: string,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const taskRepo = manager.getRepository(TaskEntity);
+      const goalRepo = manager.getRepository(GoalEntity);
+      const recurringRepo = manager.getRepository(GoalRecurringStepEntity);
+
+      // Silently retire unfinished recurring tasks from prior Logical Days (zero shame)
+      const staleRecurring = await taskRepo.find({
+        where: {
+          workspaceId,
+          bucket: In([TaskBucket.NOW, TaskBucket.TODAY, TaskBucket.LATER]),
+          recurringStepId: Not(IsNull()),
+        },
+      });
+      for (const oldTask of staleRecurring) {
+        if (oldTask.recurringLogicalDate === todayKey) continue;
+        if (oldTask.bucket === TaskBucket.NOW) {
+          await closeActiveSessionsForTask(manager, workspaceId, oldTask.id, now);
+        }
+        oldTask.bucket = TaskBucket.LET_GO;
+        oldTask.lastTouchedAt = now;
+        await taskRepo.save(oldTask);
+      }
+
+      const spotlightGoals = await goalRepo.find({
+        where: { workspaceId, status: GoalStatus.SPOTLIGHT },
+      });
+      if (spotlightGoals.length === 0) return;
+
+      const activeRules = await recurringRepo.find({
+        where: {
+          workspaceId,
+          goalId: In(spotlightGoals.map((g) => g.id)),
+          isActive: true,
+        },
+        order: { createdAt: 'ASC' },
+      });
+
+      for (const rule of activeRules) {
+        if (rule.lastSpawnedLogicalDate === todayKey) continue;
+        await spawnTaskForRecurringStep(manager, workspaceId, rule, now, timezone);
+      }
+    });
   }
 }

@@ -5,6 +5,7 @@ import {
   BrainDumpEntity,
   FocusSessionEntity,
   GoalEntity,
+  GoalRecurringStepEntity,
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
@@ -14,6 +15,7 @@ import {
 import { InitialSchema1700000000001 } from './migrations/1700000000001-InitialSchema';
 import { AddWorkspaceIdToMicroSteps1700000000002 } from './migrations/1700000000002-AddWorkspaceIdToMicroSteps';
 import { AddFocusSessions1700000000003 } from './migrations/1700000000003-AddFocusSessions';
+import { AddGoalRecurringSteps1700000000004 } from './migrations/1700000000004-AddGoalRecurringSteps';
 
 function loadRootEnv(): void {
   const candidates = [
@@ -44,6 +46,7 @@ loadRootEnv();
 export const DATABASE_ENTITIES = [
   WorkspaceEntity,
   GoalEntity,
+  GoalRecurringStepEntity,
   BrainDumpEntity,
   TaskEntity,
   TaskMicroStepEntity,
@@ -56,6 +59,7 @@ export const DATABASE_MIGRATIONS = [
   InitialSchema1700000000001,
   AddWorkspaceIdToMicroSteps1700000000002,
   AddFocusSessions1700000000003,
+  AddGoalRecurringSteps1700000000004,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {

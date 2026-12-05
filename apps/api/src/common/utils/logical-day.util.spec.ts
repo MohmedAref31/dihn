@@ -1,5 +1,6 @@
 import {
   computeCheckpointAt,
+  getLogicalDateKey,
   getLogicalDayStart,
   isFromPreviousLogicalDay,
 } from './logical-day.util';
@@ -29,5 +30,13 @@ describe('LogicalDayUtil (4:00 AM rollover seam)', () => {
 
     expect(checkpoint?.toISOString()).toBe('2026-12-09T06:00:00.000Z');
     expect(computeCheckpointAt(null)).toBeNull();
+  });
+
+  it('returns consistent YYYY-MM-DD Logical Date keys across 4:00 AM rollover', () => {
+    const beforeFourAm = new Date('2026-12-05T02:30:00+02:00');
+    const afterFourAm = new Date('2026-12-05T06:15:00+02:00');
+
+    expect(getLogicalDateKey(beforeFourAm, 'Africa/Cairo')).toBe('2026-12-04');
+    expect(getLogicalDateKey(afterFourAm, 'Africa/Cairo')).toBe('2026-12-05');
   });
 });

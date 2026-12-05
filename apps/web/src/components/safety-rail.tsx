@@ -12,6 +12,8 @@ import { FocusStatsPanel } from './focus-stats-panel';
 
 export type RailTab = 'today' | 'focus' | 'goals' | 'checkpoints' | 'parking' | 'later';
 
+import { RecurrenceCadence } from '@adhd-sec-brain/shared';
+
 interface Props {
   board: CockpitBoardDto;
   focusStats: FocusStatsDto | null;
@@ -31,6 +33,17 @@ interface Props {
   onGoalNextStep: (goalId: string) => Promise<void>;
   onSwapGoalToSpotlight: (pausedGoalId: string, spotlightGoalId?: string) => Promise<void>;
   onCompleteGoal: (goalId: string) => Promise<void>;
+  onCreateRecurringStep: (
+    goalId: string,
+    title: string,
+    cadence: RecurrenceCadence,
+  ) => Promise<void>;
+  onToggleRecurringStep: (
+    goalId: string,
+    stepId: string,
+    isActive: boolean,
+  ) => Promise<void>;
+  onDeleteRecurringStep: (goalId: string, stepId: string) => Promise<void>;
 }
 
 export function SafetyRail({
@@ -48,6 +61,9 @@ export function SafetyRail({
   onGoalNextStep,
   onSwapGoalToSpotlight,
   onCompleteGoal,
+  onCreateRecurringStep,
+  onToggleRecurringStep,
+  onDeleteRecurringStep,
 }: Props) {
   const [saveOpen, setSaveOpen] = useState(false);
   const [recapInput, setRecapInput] = useState('');
@@ -101,6 +117,50 @@ export function SafetyRail({
       await onGoalNextStep(goal.id);
     } finally {
       setBusyGoalId(null);
+    }
+  };
+
+  const [openRecurringGoalId, setOpenRecurringGoalId] = useState<string | null>(null);
+  const [recurringTitle, setRecurringTitle] = useState('');
+  const [recurringCadence, setRecurringCadence] = useState<RecurrenceCadence>(
+    RecurrenceCadence.DAILY,
+  );
+  const [busyRecurringId, setBusyRecurringId] = useState<string | null>(null);
+
+  const handleCreateRecurringSubmit = async (e: FormEvent, goalId: string) => {
+    e.preventDefault();
+    const trimmed = recurringTitle.trim();
+    if (!trimmed) return;
+    setBusyRecurringId(goalId);
+    try {
+      await onCreateRecurringStep(goalId, trimmed, recurringCadence);
+      setRecurringTitle('');
+      setRecurringCadence(RecurrenceCadence.DAILY);
+      setOpenRecurringGoalId(null);
+    } finally {
+      setBusyRecurringId(null);
+    }
+  };
+
+  const handleToggleRecurring = async (
+    goalId: string,
+    stepId: string,
+    nextActive: boolean,
+  ) => {
+    setBusyRecurringId(stepId);
+    try {
+      await onToggleRecurringStep(goalId, stepId, nextActive);
+    } finally {
+      setBusyRecurringId(null);
+    }
+  };
+
+  const handleDeleteRecurring = async (goalId: string, stepId: string) => {
+    setBusyRecurringId(stepId);
+    try {
+      await onDeleteRecurringStep(goalId, stepId);
+    } finally {
+      setBusyRecurringId(null);
     }
   };
 
@@ -208,7 +268,14 @@ export function SafetyRail({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#E12D48] shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-sm text-[#ECE5E8] truncate">{task.title}</div>
+                      <div className="text-sm text-[#ECE5E8] truncate flex items-center gap-1.5">
+                        <span className="truncate">{task.title}</span>
+                        {task.isRecurring ? (
+                          <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.06] text-[#FDA4AF]">
+                            ↻ يومي
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="text-[11px] text-[#847A7F]">
                         {task.estimatedMinutes} د{task.goalTitle ? ` • ${task.goalTitle}` : ''}
                       </div>
@@ -320,7 +387,109 @@ export function SafetyRail({
                       >
                         {busyGoalId === g.id ? 'جاري الاقتراح...' : '✦ اقترح الخطوة التالية'}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (openRecurringGoalId === g.id) {
+                            setOpenRecurringGoalId(null);
+                          } else {
+                            setOpenRecurringGoalId(g.id);
+                            setRecurringTitle('');
+                            setRecurringCadence(RecurrenceCadence.DAILY);
+                          }
+                        }}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#E6DDE1] font-medium"
+                      >
+                        + خطوة يومية
+                      </button>
                     </div>
+
+                    {g.recurringSteps.length > 0 ? (
+                      <div className="mt-2.5 pt-2.5 border-t border-white/[0.06] space-y-1.5">
+                        {g.recurringSteps.map((step) => (
+                          <div
+                            key={step.id}
+                            className="flex items-center justify-between gap-2 text-xs bg-white/[0.03] rounded-lg px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0 flex items-center gap-1.5">
+                              <span className="text-[#FDA4AF] shrink-0">↻</span>
+                              <span
+                                className={`truncate ${
+                                  step.isActive
+                                    ? 'text-[#ECE5E8]'
+                                    : 'text-[#847A7F] line-through'
+                                }`}
+                              >
+                                {step.title}
+                              </span>
+                              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-white/[0.05] text-[#B8AEB3]">
+                                {step.cadence === RecurrenceCadence.WEEKDAYS
+                                  ? 'أيام العمل'
+                                  : 'يومياً'}
+                              </span>
+                              {step.completedToday ? (
+                                <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">
+                                  أُنجزت اليوم ✓
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={busyRecurringId === step.id}
+                                onClick={() =>
+                                  handleToggleRecurring(g.id, step.id, !step.isActive)
+                                }
+                                className="text-[10px] px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-[#D7CED2] disabled:opacity-50"
+                              >
+                                {step.isActive ? 'إيقاف' : 'استئناف'}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="حذف الخطوة اليومية"
+                                disabled={busyRecurringId === step.id}
+                                onClick={() => handleDeleteRecurring(g.id, step.id)}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.04] hover:bg-[#E12D48]/20 text-[#9B9196] hover:text-[#FDA4AF] disabled:opacity-50"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {openRecurringGoalId === g.id ? (
+                      <form
+                        onSubmit={(e) => handleCreateRecurringSubmit(e, g.id)}
+                        className="mt-2.5 pt-2.5 border-t border-white/[0.06] flex flex-wrap items-center gap-1.5"
+                      >
+                        <input
+                          type="text"
+                          value={recurringTitle}
+                          onChange={(e) => setRecurringTitle(e.target.value)}
+                          placeholder="خطوة يومية (مثلاً: مراجعة ٢٠ دقيقة)"
+                          className="flex-1 min-w-[140px] bg-[#121012] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-[#F4EFF1] placeholder:text-[#6E656A] focus:outline-none focus:border-[#E12D48]/60"
+                        />
+                        <select
+                          value={recurringCadence}
+                          onChange={(e) =>
+                            setRecurringCadence(e.target.value as RecurrenceCadence)
+                          }
+                          className="bg-[#121012] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-[#ECE5E8] focus:outline-none focus:border-[#E12D48]/60"
+                        >
+                          <option value={RecurrenceCadence.DAILY}>يومياً</option>
+                          <option value={RecurrenceCadence.WEEKDAYS}>أيام العمل</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={busyRecurringId === g.id || !recurringTitle.trim()}
+                          className="text-[11px] px-2.5 py-1.5 rounded-lg bg-[#E12D48] hover:bg-[#C8233C] text-white font-medium disabled:opacity-50"
+                        >
+                          {busyRecurringId === g.id ? 'جاري الحفظ...' : 'حفظ'}
+                        </button>
+                      </form>
+                    ) : null}
                   </div>
                 ))
               )}
@@ -461,7 +630,14 @@ export function SafetyRail({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm text-[#ECE5E8] truncate">{task.title}</div>
+                      <div className="text-sm text-[#ECE5E8] truncate flex items-center gap-1.5">
+                        <span className="truncate">{task.title}</span>
+                        {task.isRecurring ? (
+                          <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.06] text-[#FDA4AF]">
+                            ↻ يومي
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="text-[11px] text-[#847A7F]">
                         {task.goalTitle ? `${task.goalTitle} • ` : ''}
                         {task.estimatedMinutes} د

@@ -2,9 +2,12 @@ import {
   GoalDto,
   GoalNextStepSchema,
   GoalStatus,
+  RecurrenceCadence,
+  RecurringStepDto,
   SPOTLIGHT_GOALS_CAP,
   TaskBucket,
   TaskDto,
+  UnblockSchema,
 } from '@adhd-sec-brain/shared';
 import {
   BadRequestException,
@@ -13,18 +16,37 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { toGoalDto, toTaskDto } from '../../common/mappers/domain-mappers';
-import { computeCheckpointAt } from '../../common/utils/logical-day.util';
-import { GoalEntity, TaskEntity } from '../../database/entities/index';
+import {
+  toGoalDto,
+  toRecurringStepDto,
+  toTaskDto,
+} from '../../common/mappers/domain-mappers';
+import {
+  computeCheckpointAt,
+  getLogicalDateKey,
+} from '../../common/utils/logical-day.util';
+import {
+  GoalEntity,
+  GoalRecurringStepEntity,
+  TaskEntity,
+} from '../../database/entities/index';
 import { AiPrompts } from '../ai/ai-prompts';
 import { AiRouterService } from '../ai/ai-router.service';
-import { CreateGoalDto, UpdateGoalDto } from './goals.dto';
+import {
+  CreateGoalDto,
+  CreateRecurringStepDto,
+  UpdateGoalDto,
+  UpdateRecurringStepDto,
+} from './goals.dto';
+import { spawnTaskForRecurringStep } from './recurring-materializer.helper';
 
 @Injectable()
 export class GoalsService {
   constructor(
     @InjectRepository(GoalEntity)
     private readonly goalRepo: Repository<GoalEntity>,
+    @InjectRepository(GoalRecurringStepEntity)
+    private readonly recurringRepo: Repository<GoalRecurringStepEntity>,
     @InjectRepository(TaskEntity)
     private readonly taskRepo: Repository<TaskEntity>,
     private readonly aiRouter: AiRouterService,
@@ -153,5 +175,114 @@ export class GoalsService {
     );
 
     return toTaskDto(created, { goalTitle: goal.title, wrapUpSteps: [] });
+  }
+
+  async createRecurringStep(
+    workspaceId: string,
+    timezone: string,
+    goalId: string,
+    dto: CreateRecurringStepDto,
+  ): Promise<RecurringStepDto> {
+    const goal = await this.goalRepo.findOne({ where: { id: goalId, workspaceId } });
+    if (!goal) {
+      throw new NotFoundException('Goal not found');
+    }
+
+    let entryStep = dto.entryStep?.trim();
+    let estimatedMinutes = dto.estimatedMinutes ?? 10;
+
+    if (!entryStep) {
+      const aiResult = await this.aiRouter.completeStructured(
+        AiPrompts.unblock(dto.title.trim(), dto.title.trim()),
+        UnblockSchema,
+        {
+          cacheKey: `unblock:${workspaceId}:${dto.title.trim()}:recurring`,
+          fallbackInput: { taskTitle: dto.title.trim() },
+        },
+      );
+      entryStep = aiResult.data.entryStep;
+      estimatedMinutes = dto.estimatedMinutes ?? aiResult.data.estimatedMinutes ?? 2;
+    }
+
+    const now = new Date();
+    const todayKey = getLogicalDateKey(now, timezone);
+
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(GoalRecurringStepEntity);
+      const created = await repo.save(
+        repo.create({
+          workspaceId,
+          goalId: goal.id,
+          title: dto.title.trim(),
+          entryStep,
+          estimatedMinutes,
+          cadence: dto.cadence ?? RecurrenceCadence.DAILY,
+          isActive: true,
+          lastSpawnedLogicalDate: null,
+          lastCompletedLogicalDate: null,
+        }),
+      );
+
+      if (goal.status === GoalStatus.SPOTLIGHT) {
+        await spawnTaskForRecurringStep(manager, workspaceId, created, now, timezone);
+      }
+
+      return created;
+    });
+
+    return toRecurringStepDto(saved, todayKey);
+  }
+
+  async updateRecurringStep(
+    workspaceId: string,
+    timezone: string,
+    goalId: string,
+    stepId: string,
+    dto: UpdateRecurringStepDto,
+  ): Promise<RecurringStepDto> {
+    const now = new Date();
+    const todayKey = getLogicalDateKey(now, timezone);
+
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(GoalRecurringStepEntity);
+      const goalRepo = manager.getRepository(GoalEntity);
+      const step = await repo.findOne({ where: { id: stepId, goalId, workspaceId } });
+      if (!step) {
+        throw new NotFoundException('Recurring step not found');
+      }
+
+      if (dto.title !== undefined) step.title = dto.title.trim();
+      if (dto.cadence !== undefined) step.cadence = dto.cadence;
+      if (dto.isActive !== undefined) step.isActive = dto.isActive;
+
+      const updated = await repo.save(step);
+
+      if (updated.isActive) {
+        const goal = await goalRepo.findOne({ where: { id: goalId, workspaceId } });
+        if (goal?.status === GoalStatus.SPOTLIGHT) {
+          await spawnTaskForRecurringStep(manager, workspaceId, updated, now, timezone);
+        }
+      }
+
+      return updated;
+    });
+
+    return toRecurringStepDto(saved, todayKey);
+  }
+
+  async deleteRecurringStep(
+    workspaceId: string,
+    goalId: string,
+    stepId: string,
+  ): Promise<{ deleted: true }> {
+    const result = await this.recurringRepo.delete({
+      id: stepId,
+      goalId,
+      workspaceId,
+    });
+    if (!result.affected) {
+      throw new NotFoundException('Recurring step not found');
+    }
+    return { deleted: true };
   }
 }

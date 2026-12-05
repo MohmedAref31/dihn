@@ -44,6 +44,12 @@ export class TaskEntity {
   @JoinColumn({ name: 'brain_dump_id' })
   brainDump!: BrainDumpEntity | null;
 
+  @Column({ name: 'recurring_step_id', type: 'uuid', nullable: true })
+  recurringStepId!: string | null;
+
+  @Column({ name: 'recurring_logical_date', type: 'varchar', length: 10, nullable: true })
+  recurringLogicalDate!: string | null;
+
   @Column({ type: 'varchar', length: 240 })
   title!: string;
 
