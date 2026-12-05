@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dihn-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dihn
+      POSTGRES_PASSWORD: dihn_dev_password
+      POSTGRES_DB: dihn
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    ports:
+      - "5435:5432"
+    volumes:
+      - dihn_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dihn -d dihn"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: dihn-ollama
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - dihn_ollama:/root/.ollama
+
+volumes:
+  dihn_pgdata:
+  dihn_ollama:

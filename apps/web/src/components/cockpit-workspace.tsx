@@ -1,0 +1,371 @@
+'use client';
+
+import {
+  BrainDumpResultDto,
+  BrainDumpSource,
+  CockpitBoardDto,
+  GoalHorizon,
+  GoalStatus,
+  TaskBucket,
+  TaskDto,
+} from '@adhd-sec-brain/shared';
+import { useCallback, useEffect, useState } from 'react';
+import { dihnApi } from '../lib/api-client';
+import { BrainDumpBar } from './brain-dump-bar';
+import { NowFocusMonolith } from './now-focus-monolith';
+import { RailTab, SafetyRail } from './safety-rail';
+import { ZeroShameWhisper } from './zero-shame-whisper';
+
+interface ToastState {
+  message: string;
+  undo?: () => Promise<void>;
+}
+
+export function CockpitWorkspace() {
+  const [board, setBoard] = useState<CockpitBoardDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submittingDump, setSubmittingDump] = useState(false);
+  const [lastTriage, setLastTriage] = useState<BrainDumpResultDto | null>(null);
+  const [activeTab, setActiveTab] = useState<RailTab>('today');
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const refreshBoard = useCallback(async () => {
+    try {
+      const next = await dihnApi.getBoard();
+      setBoard(next);
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'تعذر الاتصال بالخادم حالياً.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshBoard();
+  }, [refreshBoard]);
+
+  const showToast = useCallback((message: string, undo?: () => Promise<void>) => {
+    setToast({ message, undo });
+  }, []);
+
+  const handleSubmitDump = async (rawText: string, source: BrainDumpSource) => {
+    setSubmittingDump(true);
+    try {
+      const res = await dihnApi.submitBrainDump(rawText, source);
+      setLastTriage(res);
+      await refreshBoard();
+      if (res.overflowedToLaterCount > 0) {
+        showToast(
+          `اليوم مكتمل (٣/٣) لحماية تركيزك — حُفظت ${res.overflowedToLaterCount} مهام في «لاحقاً».`,
+        );
+      } else {
+        showToast('تم تفريغ الأفكار وترتيبها بهدوء.');
+      }
+    } finally {
+      setSubmittingDump(false);
+    }
+  };
+
+  const handleQuickMoveTask = async (task: TaskDto, nextBucket: TaskBucket) => {
+    try {
+      await dihnApi.updateTask(task.id, { bucket: nextBucket });
+      await refreshBoard();
+      showToast('تم تعديل تصنيف المهمة.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر نقل المهمة.');
+    }
+  };
+
+  const handleStuck = async (taskId: string) => {
+    const previousEntry = board?.nowTask?.entryStep;
+    await dihnApi.shrinkEntryStep(taskId);
+    await refreshBoard();
+    showToast(
+      'تم تصغير خطوة البداية لخطوة أخف.',
+      previousEntry
+        ? async () => {
+            await dihnApi.updateTask(taskId, { entryStep: previousEntry });
+            await refreshBoard();
+          }
+        : undefined,
+    );
+  };
+
+  const handleDrifted = async (distractionText?: string) => {
+    const res = await dihnApi.drifted(distractionText);
+    await refreshBoard();
+    if (res.parkedCapture) {
+      setActiveTab('parking');
+      const captureId = res.parkedCapture.id;
+      showToast(res.refocusMessage, async () => {
+        await dihnApi.deleteCapture(captureId);
+        await refreshBoard();
+      });
+    } else {
+      showToast(res.refocusMessage);
+    }
+  };
+
+  const handleOpenClose10 = async (taskId: string) => {
+    await dihnApi.openClose10(taskId);
+    await refreshBoard();
+  };
+
+  const handleToggleMicroStep = async (
+    taskId: string,
+    stepId: string,
+    isDone: boolean,
+  ) => {
+    await dihnApi.toggleMicroStep(taskId, stepId, isDone);
+    await refreshBoard();
+  };
+
+  const handleCompleteTask = async (taskId: string) => {
+    const finishedTitle = board?.nowTask?.title ?? 'المهمة';
+    await dihnApi.updateTask(taskId, { bucket: TaskBucket.DONE });
+    await refreshBoard();
+    showToast(`أحسنت! أُنجزت "${finishedTitle}".`, async () => {
+      await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
+      await refreshBoard();
+    });
+  };
+
+  const handleSavePoint = async (task: TaskDto, recapText: string) => {
+    await dihnApi.createSavePoint({
+      taskId: task.id,
+      recapText,
+      nextTwoMinStep: task.entryStep,
+    });
+    await refreshBoard();
+    showToast('حُفظت نقطة العودة. يمكنك الإغلاق والعودة في أي وقت.');
+  };
+
+  const handlePromoteTaskToNow = async (task: TaskDto) => {
+    await dihnApi.updateTask(task.id, { bucket: TaskBucket.NOW });
+    await refreshBoard();
+  };
+
+  const handlePullLaterToToday = async (task: TaskDto, swapTaskId?: string) => {
+    await dihnApi.updateTask(task.id, {
+      bucket: TaskBucket.TODAY,
+      swapWithTaskId: swapTaskId,
+    });
+    await refreshBoard();
+    setActiveTab('today');
+    showToast('تم نقل المهمة إلى اليوم.');
+  };
+
+  const handlePromoteCapture = async (captureId: string) => {
+    await dihnApi.promoteCapture(captureId);
+    await refreshBoard();
+    showToast('تحولت الفكرة إلى مهمة مع خطوة بداية دقيقتين.');
+  };
+
+  const handleDeleteCapture = async (captureId: string) => {
+    await dihnApi.deleteCapture(captureId);
+    await refreshBoard();
+    showToast('تمت إزالة الفكرة من موقف الأفكار.');
+  };
+
+  const handleCreateGoal = async (
+    title: string,
+    horizon: GoalHorizon,
+    targetAt?: string | null,
+  ) => {
+    const created = await dihnApi.createGoal({ title, horizon, targetAt });
+    await refreshBoard();
+    if (created.status === GoalStatus.PAUSED) {
+      showToast('الأهداف النشطة مكتملة (٣/٣) — وُضع الهدف الجديد على الرف بهدوء.');
+    } else {
+      showToast('تمت إضافة الهدف.');
+    }
+  };
+
+  const handleGoalNextStep = async (goalId: string) => {
+    await dihnApi.generateGoalNextStep(goalId);
+    await refreshBoard();
+    setActiveTab('later');
+    showToast('أُضيفت الخطوة المقترحة في «لاحقاً» لحماية حد اليوم (٣/٣).');
+  };
+
+  const handleSwapGoalToSpotlight = async (
+    pausedGoalId: string,
+    spotlightGoalId?: string,
+  ) => {
+    await dihnApi.updateGoal(pausedGoalId, {
+      status: GoalStatus.SPOTLIGHT,
+      swapWithGoalId: spotlightGoalId,
+    });
+    await refreshBoard();
+    showToast('تم تحديث الأهداف النشطة.');
+  };
+
+  const handleCompleteGoal = async (goalId: string) => {
+    await dihnApi.updateGoal(goalId, { status: GoalStatus.COMPLETED });
+    await refreshBoard();
+    showToast('إنجاز رائع! اكتمل الهدف بنجاح.');
+  };
+
+  const handleKeepYesterday = async (taskId: string) => {
+    await dihnApi.updateTask(taskId, {});
+    await refreshBoard();
+    showToast('ثبّتنا المهمة لليوم بهدوء.');
+  };
+
+  const handleMoveYesterdayLater = async (taskId: string) => {
+    await dihnApi.updateTask(taskId, { bucket: TaskBucket.LATER });
+    await refreshBoard();
+    showToast('نُقلت المهمة إلى «لاحقاً».');
+  };
+
+  const handleLetGoYesterday = async (task: TaskDto) => {
+    const prevBucket = task.bucket;
+    await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
+    await refreshBoard();
+    showToast('تم التخلي عنها بسلام. صفحة نظيفة.', async () => {
+      await dihnApi.updateTask(task.id, { bucket: prevBucket });
+      await refreshBoard();
+    });
+  };
+
+  const upcomingForNow =
+    board?.nowTask && board.upcomingCheckpoints
+      ? board.upcomingCheckpoints.find(
+          (c) => c.kind === 'TASK' && c.id === board.nowTask?.id,
+        )
+      : undefined;
+
+  return (
+    <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
+      <div className="max-w-5xl mx-auto space-y-7">
+        {/* Top Identity + Brain Dump Capture */}
+        <header className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-baseline gap-3">
+              <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[#FAF6F8]">
+                ذِهن
+              </span>
+              <span className="text-xs text-[#9E9398]">مساعدك التنفيذي الخارجي</span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-[#8E8388]">
+              <span className="hidden sm:inline">اختصار سريع</span>
+              <kbd className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono">
+                Ctrl+K
+              </kbd>
+            </div>
+          </div>
+
+          <BrainDumpBar
+            isSubmitting={submittingDump}
+            lastTriage={lastTriage}
+            onSubmitDump={handleSubmitDump}
+            onDismissTriage={() => setLastTriage(null)}
+            onQuickMoveTask={handleQuickMoveTask}
+          />
+        </header>
+
+        {errorMsg ? (
+          <div className="rounded-2xl p-4 bg-[#E12D48]/12 border border-[#E12D48]/35 text-xs flex items-center justify-between gap-3">
+            <span className="text-[#FDA4AF]">{errorMsg}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                void refreshBoard();
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : null}
+
+        {loading || !board ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+            <div className="lg:col-span-7 focus-monolith rounded-3xl h-80 animate-pulse" />
+            <div className="lg:col-span-5 safety-rail rounded-3xl h-80 animate-pulse" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              <NowFocusMonolith
+                nowTask={board.nowTask}
+                upcomingHoursLabel={
+                  upcomingForNow
+                    ? `متابعة خلال ${upcomingForNow.hoursRemaining} ساعة`
+                    : null
+                }
+                timerRunning={timerRunning}
+                onToggleTimer={setTimerRunning}
+                onStuck={handleStuck}
+                onDrifted={handleDrifted}
+                onOpenClose10={handleOpenClose10}
+                onToggleMicroStep={handleToggleMicroStep}
+                onCompleteTask={handleCompleteTask}
+              />
+
+              <ZeroShameWhisper
+                staleTasks={board.staleYesterday}
+                onKeepToday={handleKeepYesterday}
+                onMoveLater={handleMoveYesterdayLater}
+                onLetGo={handleLetGoYesterday}
+              />
+            </div>
+
+            <div className="lg:col-span-5">
+              <SafetyRail
+                board={board}
+                dimmed={timerRunning}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                onSavePoint={handleSavePoint}
+                onPromoteTaskToNow={handlePromoteTaskToNow}
+                onPullLaterToToday={handlePullLaterToToday}
+                onPromoteCapture={handlePromoteCapture}
+                onDeleteCapture={handleDeleteCapture}
+                onCreateGoal={handleCreateGoal}
+                onGoalNextStep={handleGoalNextStep}
+                onSwapGoalToSpotlight={handleSwapGoalToSpotlight}
+                onCompleteGoal={handleCompleteGoal}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Non-Shaming Toast with Undo */}
+      {toast ? (
+        <div className="toast-in fixed bottom-5 start-5 end-5 sm:start-auto sm:end-6 sm:max-w-sm bg-[#231D21] border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs z-50">
+          <span className="text-[#F4EFF1] leading-relaxed">{toast.message}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {toast.undo ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  const fn = toast.undo;
+                  setToast(null);
+                  if (fn) await fn();
+                }}
+                className="font-bold text-[#FDA4AF] hover:underline"
+              >
+                تراجع
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-[#8E8388] hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}

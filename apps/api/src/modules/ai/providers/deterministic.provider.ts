@@ -1,0 +1,181 @@
+import {
+  BrainDumpTriageAiOutput,
+  GoalHorizon,
+  GoalNextStepAiOutput,
+  RefocusAiOutput,
+  UnblockAiOutput,
+  WrapUpAiOutput,
+} from '@adhd-sec-brain/shared';
+import { Injectable } from '@nestjs/common';
+import { AiStructuredRequest } from '../ai-provider.port';
+
+export interface DeterministicFallbackInput {
+  rawText?: string;
+  activeGoalTitles?: string[];
+  taskTitle?: string;
+  goalTitle?: string;
+  horizon?: GoalHorizon;
+}
+
+@Injectable()
+export class DeterministicProvider {
+  readonly name = 'deterministic';
+
+  generate(
+    operation: AiStructuredRequest['operation'],
+    input: DeterministicFallbackInput,
+  ):
+    | BrainDumpTriageAiOutput
+    | UnblockAiOutput
+    | WrapUpAiOutput
+    | RefocusAiOutput
+    | GoalNextStepAiOutput {
+    switch (operation) {
+      case 'triage':
+        return this.triageDump(input.rawText ?? '', input.activeGoalTitles ?? []);
+      case 'unblock':
+        return this.unblockTask(input.taskTitle ?? 'المهمة الحالية');
+      case 'wrap_up':
+        return this.wrapUpTask(input.taskTitle ?? 'المهمة الحالية');
+      case 'refocus':
+        return this.refocus(input.taskTitle ?? 'المهمة الحالية');
+      case 'goal_next_step':
+        return this.goalNextStep(input.goalTitle ?? 'الهدف الحالي');
+    }
+  }
+
+  private triageDump(rawText: string, activeGoalTitles: string[]): BrainDumpTriageAiOutput {
+    const clauses = rawText
+      .split(/[\n،,;؛]+|\s+(?:و|ثم)\s+(?=(?:لازم|أ|ا|فكرة|ملاحظة|هدفي|عايز|اريد|need|todo|idea))/gi)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    const tasks: BrainDumpTriageAiOutput['tasks'] = [];
+    const parkedCaptures: BrainDumpTriageAiOutput['parkedCaptures'] = [];
+    const newGoals: BrainDumpTriageAiOutput['newGoals'] = [];
+
+    for (const rawClause of clauses) {
+      const clause = rawClause
+        .replace(/^و(?=(?:فكرة|ملاحظة|هدفي|هدف|لازم|محتاج|عايز|عاوز|أريد))/, '')
+        .trim();
+      if (this.isGoalClause(clause)) {
+        const cleanTitle = clause
+          .replace(/^(?:هدفي|هدف|عايز\s+أخلص|عاوز\s+أخلص|أريد\s+أن|my goal is|goal:)\s*/i, '')
+          .trim();
+        const horizon = this.detectHorizon(clause);
+        newGoals.push({
+          title: (cleanTitle || clause).slice(0, 160),
+          horizon,
+          targetAt: null,
+        });
+        continue;
+      }
+
+      if (this.isIdeaOrTangent(clause)) {
+        const cleanIdea = clause
+          .replace(/^(?:فكرة|ملاحظة|تذكير جانبي|idea:|note:)\s*:?\s*/i, '')
+          .trim();
+        parkedCaptures.push({ title: (cleanIdea || clause).slice(0, 200) });
+        continue;
+      }
+
+      const cleanTask = clause
+        .replace(/^(?:لازم|محتاج|يجب\s+أن|need to|must)\s+/i, '')
+        .trim();
+      const isUrgent = /(?:اليوم|النهارده|فوراً|عاجل|بكرة|غداً|today|urgent|asap|pr)/i.test(
+        clause,
+      );
+      const matchedGoal = this.matchGoalTitle(cleanTask, activeGoalTitles);
+
+      tasks.push({
+        title: (cleanTask || clause).slice(0, 200),
+        suggestedBucket: isUrgent ? 'TODAY' : 'LATER',
+        entryStep: `افتح ما يخص "${(cleanTask || clause).slice(0, 70)}" ونفّذ أصغر خطوة لمدة دقيقتين فقط`,
+        estimatedMinutes: 5,
+        dueAt: null,
+        matchedGoalTitle: matchedGoal,
+      });
+    }
+
+    if (tasks.length === 0 && parkedCaptures.length === 0 && newGoals.length === 0) {
+      const clean = rawText.trim().slice(0, 200) || 'مهمة جديدة';
+      tasks.push({
+        title: clean,
+        suggestedBucket: 'TODAY',
+        entryStep: `ابدأ بأبسط جزء في "${clean.slice(0, 70)}" لمدة دقيقتين فقط`,
+        estimatedMinutes: 5,
+        dueAt: null,
+        matchedGoalTitle: null,
+      });
+    }
+
+    return {
+      summary: `تم الفرز محلياً: ${tasks.length} مهام، ${parkedCaptures.length} أفكار، ${newGoals.length} أهداف.`,
+      tasks: tasks.slice(0, 12),
+      parkedCaptures: parkedCaptures.slice(0, 12),
+      newGoals: newGoals.slice(0, 5),
+    };
+  }
+
+  private unblockTask(taskTitle: string): UnblockAiOutput {
+    return {
+      entryStep: `افتح الملف أو المكان المرتبط بـ "${taskTitle.slice(0, 80)}" واكتب كلمة واحدة أو سطراً واحداً فقط بدون أي تنسيق`,
+      estimatedMinutes: 2,
+    };
+  }
+
+  private wrapUpTask(taskTitle: string): WrapUpAiOutput {
+    const shortTitle = taskTitle.slice(0, 60);
+    return {
+      steps: [
+        `مراجعة سريعة لأهم تفصيلة في "${shortTitle}"`,
+        'حفظ أو تصدير النسخة النهائية باسم واضح',
+        'إرسال أو إغلاق المهمة بجملة ختامية قصيرة',
+      ],
+    };
+  }
+
+  private refocus(taskTitle: string): RefocusAiOutput {
+    return {
+      refocusMessage: `حفظنا التشتّت بهدوء. خذ نفساً قصيراً وارجع لخطوتك الحالية في: ${taskTitle.slice(0, 90)}`,
+    };
+  }
+
+  private goalNextStep(goalTitle: string): GoalNextStepAiOutput {
+    const shortGoal = goalTitle.slice(0, 80);
+    return {
+      title: `جلسة قصيرة (١٠ دقائق) للتقدم في: ${shortGoal}`,
+      entryStep: `جهّز أدوات "${shortGoal}" وابدأ بأول فقرة أو تمرين واحد فقط لمدة دقيقتين`,
+      estimatedMinutes: 10,
+    };
+  }
+
+  private isGoalClause(text: string): boolean {
+    return /(?:^|\s)(?:هدفي|هدف|goal:|my goal|أقرأ كتاب|قراءة كتاب|أتعلم|تعلم\s+)/i.test(text);
+  }
+
+  private isIdeaOrTangent(text: string): boolean {
+    return /^(?:فكرة|ملاحظة|idea:|note:|على فكرة|بالمناسبة)/i.test(text);
+  }
+
+  private detectHorizon(text: string): GoalHorizon {
+    if (/(?:اليوم|بكرة|الأسبوع|اسبوع|this week|today|day)/i.test(text)) {
+      return GoalHorizon.SHORT;
+    }
+    return GoalHorizon.LONG;
+  }
+
+  private matchGoalTitle(taskText: string, activeGoalTitles: string[]): string | null {
+    const lowerTask = taskText.toLowerCase();
+    for (const goalTitle of activeGoalTitles) {
+      const words = goalTitle
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 3);
+      if (words.some((w) => lowerTask.includes(w))) {
+        return goalTitle;
+      }
+    }
+    return null;
+  }
+}

@@ -1,0 +1,211 @@
+import {
+  CockpitBoardDto,
+  DEFAULT_WORKSPACE_ID,
+  GoalHorizon,
+  GoalStatus,
+  TaskBucket,
+} from '@adhd-sec-brain/shared';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module';
+import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+
+describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+
+  beforeAll(async () => {
+    process.env.AI_PROVIDER_ORDER = 'deterministic';
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+      }),
+    );
+    app.useGlobalFilters(new AllExceptionsFilter());
+    await app.init();
+
+    dataSource = app.get(DataSource);
+  });
+
+  beforeEach(async () => {
+    await dataSource.query(
+      `TRUNCATE TABLE "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goals" CASCADE`,
+    );
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('GET /health reports healthy database', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.database).toBe('up');
+  });
+
+  it('triages Brain Dump into Focus Cap (max 3), Goals, and lightweight Parking Lot', async () => {
+    const dumpRes = await request(app.getHttpServer())
+      .post('/brain-dumps')
+      .send({
+        rawText:
+          'لازم أراجع الـ PR اليوم، ولازم أبعت الفاتورة اليوم، ولازم أرد على أحمد اليوم، ولازم أشتري شاحن اليوم، وفكرة أضيف وضع الصوت، وهدفي أقرأ كتاب العادات الذرية',
+      })
+      .expect(201);
+
+    expect(dumpRes.body.overflowedToLaterCount).toBeGreaterThanOrEqual(1);
+    expect(dumpRes.body.createdParkedCaptures).toHaveLength(1);
+    expect(dumpRes.body.createdGoals).toHaveLength(1);
+
+    const boardRes = await request(app.getHttpServer())
+      .get('/tasks/board')
+      .set('x-timezone', 'Africa/Cairo')
+      .expect(200);
+
+    const board = boardRes.body as CockpitBoardDto;
+    expect(board.nowTask).not.toBeNull();
+    expect(board.focusCapCount).toBe(3);
+    expect(board.todayQueue.length).toBe(2);
+    expect(board.later.length).toBeGreaterThanOrEqual(1);
+    expect(board.parkingLot).toHaveLength(1);
+    expect(board.goals.spotlight).toHaveLength(1);
+  });
+
+  it('supports Stuck, cached Close 10%, completion auto-promote, and Goal step increment', async () => {
+    const goalRes = await request(app.getHttpServer())
+      .post('/goals')
+      .send({ title: 'إتقان الإنجليزية', horizon: GoalHorizon.LONG })
+      .expect(201);
+
+    const dumpRes = await request(app.getHttpServer())
+      .post('/brain-dumps')
+      .send({
+        rawText: 'لازم أخلص درس الإنجليزية اليوم، ولازم أراجع الإيميلات اليوم',
+      })
+      .expect(201);
+
+    const nowId = dumpRes.body.createdTasks[0].id as string;
+
+    await request(app.getHttpServer())
+      .patch(`/tasks/${nowId}`)
+      .send({ goalId: goalRes.body.id })
+      .expect(200);
+
+    const stuckRes = await request(app.getHttpServer())
+      .post(`/tasks/${nowId}/stuck`)
+      .expect(201);
+    expect(stuckRes.body.entryStep.length).toBeGreaterThan(5);
+
+    const closeFirst = await request(app.getHttpServer())
+      .post(`/tasks/${nowId}/close-10`)
+      .expect(201);
+    expect(closeFirst.body.wrapUpSteps).toHaveLength(3);
+
+    const closeSecond = await request(app.getHttpServer())
+      .post(`/tasks/${nowId}/close-10`)
+      .expect(201);
+    expect(closeSecond.body.wrapUpSteps.map((s: { id: string }) => s.id)).toEqual(
+      closeFirst.body.wrapUpSteps.map((s: { id: string }) => s.id),
+    );
+
+    const stepId = closeFirst.body.wrapUpSteps[0].id as string;
+    const toggled = await request(app.getHttpServer())
+      .patch(`/tasks/${nowId}/micro-steps/${stepId}`)
+      .send({ isDone: true })
+      .expect(200);
+    expect(toggled.body.isDone).toBe(true);
+
+    await request(app.getHttpServer())
+      .patch(`/tasks/${nowId}`)
+      .send({ bucket: TaskBucket.DONE })
+      .expect(200);
+
+    const boardRes = await request(app.getHttpServer()).get('/tasks/board').expect(200);
+    const board = boardRes.body as CockpitBoardDto;
+    expect(board.nowTask?.id).not.toBe(nowId);
+    expect(board.nowTask?.title).toContain('الإيميلات');
+    expect(board.goals.spotlight[0].completedStepsCount).toBe(1);
+  });
+
+  it('enforces Spotlight Goal cap (3), generates Next Step into Later, and tracks 48h Checkpoints', async () => {
+    for (let i = 1; i <= 4; i++) {
+      await request(app.getHttpServer())
+        .post('/goals')
+        .send({
+          title: `هدف ${i}`,
+          horizon: i === 1 ? GoalHorizon.SHORT : GoalHorizon.LONG,
+          targetAt: i === 1 ? new Date(Date.now() + 20 * 60 * 60 * 1000).toISOString() : null,
+        })
+        .expect(201);
+    }
+
+    const board1 = (await request(app.getHttpServer()).get('/tasks/board').expect(200))
+      .body as CockpitBoardDto;
+    expect(board1.goals.spotlight).toHaveLength(3);
+    expect(board1.goals.paused).toHaveLength(1);
+    expect(board1.upcomingCheckpoints).toHaveLength(1);
+
+    const pausedGoalId = board1.goals.paused[0].id;
+    const spotlightGoalId = board1.goals.spotlight[0].id;
+
+    await request(app.getHttpServer())
+      .patch(`/goals/${pausedGoalId}`)
+      .send({ status: GoalStatus.SPOTLIGHT, swapWithGoalId: spotlightGoalId })
+      .expect(200);
+
+    const nextStepRes = await request(app.getHttpServer())
+      .post(`/goals/${pausedGoalId}/next-step`)
+      .expect(201);
+    expect(nextStepRes.body.bucket).toBe(TaskBucket.LATER);
+    expect(nextStepRes.body.goalId).toBe(pausedGoalId);
+  });
+
+  it('handles Drifted capture, Parking Lot promote, and per-Task Save Points', async () => {
+    const dumpRes = await request(app.getHttpServer())
+      .post('/brain-dumps')
+      .send({ rawText: 'لازم أكتب التقرير اليوم' })
+      .expect(201);
+    const taskId = dumpRes.body.createdTasks[0].id as string;
+
+    const drifted = await request(app.getHttpServer())
+      .post('/focus/drifted')
+      .send({ distractionText: 'أشتري سماعة جديدة' })
+      .expect(201);
+    expect(drifted.body.parkedCapture.title).toBe('أشتري سماعة جديدة');
+    expect(drifted.body.refocusMessage.length).toBeGreaterThan(5);
+
+    const promoted = await request(app.getHttpServer())
+      .post(`/parking-lot/${drifted.body.parkedCapture.id}/promote`)
+      .expect(201);
+    expect(promoted.body.title).toBe('أشتري سماعة جديدة');
+
+    await request(app.getHttpServer())
+      .post('/focus/save-point')
+      .send({
+        taskId,
+        recapText: 'خلصت المقدمة فقط',
+        nextTwoMinStep: 'أكتب ٣ نقاط للخاتمة',
+      })
+      .expect(201);
+
+    const board = (await request(app.getHttpServer()).get('/tasks/board').expect(200))
+      .body as CockpitBoardDto;
+    expect(board.latestWorkspaceSavePoint?.recapText).toBe('خلصت المقدمة فقط');
+    expect(board.nowTask?.latestSavePoint?.nextTwoMinStep).toBe('أكتب ٣ نقاط للخاتمة');
+
+    // Verify stale detection respects workspace existence
+    const ws = await dataSource.query(`SELECT id FROM workspaces WHERE id = $1`, [
+      DEFAULT_WORKSPACE_ID,
+    ]);
+    expect(ws).toHaveLength(1);
+  });
+});

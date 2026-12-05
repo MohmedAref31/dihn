@@ -1,0 +1,172 @@
+import {
+  BrainDumpResultDto,
+  BrainDumpSource,
+  CockpitBoardDto,
+  DriftedResponseDto,
+  GoalDto,
+  GoalHorizon,
+  GoalStatus,
+  MicroStepDto,
+  ParkedCaptureDto,
+  SavePointDto,
+  TaskBucket,
+  TaskDto,
+} from '@adhd-sec-brain/shared';
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
+
+function getBrowserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
+  } catch {
+    return 'Africa/Cairo';
+  }
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-timezone': getBrowserTimeZone(),
+      ...(init?.headers ?? {}),
+    },
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const msg =
+      typeof body?.message === 'string'
+        ? body.message
+        : Array.isArray(body?.message)
+          ? body.message[0]
+          : `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const dihnApi = {
+  getBoard(): Promise<CockpitBoardDto> {
+    return apiFetch<CockpitBoardDto>('/tasks/board');
+  },
+
+  submitBrainDump(
+    rawText: string,
+    source: BrainDumpSource = BrainDumpSource.TEXT,
+  ): Promise<BrainDumpResultDto> {
+    return apiFetch<BrainDumpResultDto>('/brain-dumps', {
+      method: 'POST',
+      body: JSON.stringify({ rawText, source }),
+    });
+  },
+
+  updateTask(
+    taskId: string,
+    payload: {
+      bucket?: TaskBucket;
+      goalId?: string | null;
+      title?: string;
+      entryStep?: string;
+      dueAt?: string | null;
+      swapWithTaskId?: string;
+    },
+  ): Promise<TaskDto> {
+    return apiFetch<TaskDto>(`/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  shrinkEntryStep(taskId: string): Promise<TaskDto> {
+    return apiFetch<TaskDto>(`/tasks/${taskId}/stuck`, { method: 'POST' });
+  },
+
+  openClose10(taskId: string): Promise<TaskDto> {
+    return apiFetch<TaskDto>(`/tasks/${taskId}/close-10`, { method: 'POST' });
+  },
+
+  toggleMicroStep(
+    taskId: string,
+    stepId: string,
+    isDone: boolean,
+  ): Promise<MicroStepDto> {
+    return apiFetch<MicroStepDto>(`/tasks/${taskId}/micro-steps/${stepId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isDone }),
+    });
+  },
+
+  createGoal(payload: {
+    title: string;
+    horizon: GoalHorizon;
+    targetAt?: string | null;
+  }): Promise<GoalDto> {
+    return apiFetch<GoalDto>('/goals', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateGoal(
+    goalId: string,
+    payload: {
+      status?: GoalStatus;
+      swapWithGoalId?: string;
+      title?: string;
+      horizon?: GoalHorizon;
+    },
+  ): Promise<GoalDto> {
+    return apiFetch<GoalDto>(`/goals/${goalId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  generateGoalNextStep(goalId: string): Promise<TaskDto> {
+    return apiFetch<TaskDto>(`/goals/${goalId}/next-step`, { method: 'POST' });
+  },
+
+  parkCapture(title: string): Promise<ParkedCaptureDto> {
+    return apiFetch<ParkedCaptureDto>('/parking-lot', {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    });
+  },
+
+  promoteCapture(captureId: string): Promise<TaskDto> {
+    return apiFetch<TaskDto>(`/parking-lot/${captureId}/promote`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  deleteCapture(captureId: string): Promise<{ deleted: true }> {
+    return apiFetch<{ deleted: true }>(`/parking-lot/${captureId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  drifted(distractionText?: string): Promise<DriftedResponseDto> {
+    return apiFetch<DriftedResponseDto>('/focus/drifted', {
+      method: 'POST',
+      body: JSON.stringify(
+        distractionText?.trim() ? { distractionText: distractionText.trim() } : {},
+      ),
+    });
+  },
+
+  createSavePoint(payload: {
+    taskId: string;
+    recapText: string;
+    nextTwoMinStep: string;
+  }): Promise<SavePointDto> {
+    return apiFetch<SavePointDto>('/focus/save-point', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};

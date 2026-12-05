@@ -1,0 +1,33 @@
+import {
+  computeCheckpointAt,
+  getLogicalDayStart,
+  isFromPreviousLogicalDay,
+} from './logical-day.util';
+
+describe('LogicalDayUtil (4:00 AM rollover seam)', () => {
+  it('treats 01:30 AM in Africa/Cairo as still part of the prior Logical Day', () => {
+    const now = new Date('2026-12-05T01:30:00+02:00');
+    const lastTouched = new Date('2026-12-04T22:15:00+02:00');
+
+    const start = getLogicalDayStart(now, 'Africa/Cairo');
+    expect(start.toISOString()).toBe(new Date('2026-12-04T04:00:00+02:00').toISOString());
+    expect(isFromPreviousLogicalDay(lastTouched, now, 'Africa/Cairo')).toBe(false);
+  });
+
+  it('marks tasks last touched before 04:00 AM as stale once past 04:00 AM', () => {
+    const now = new Date('2026-12-05T08:00:00+02:00');
+    const lastTouched = new Date('2026-12-05T02:00:00+02:00');
+
+    const start = getLogicalDayStart(now, 'Africa/Cairo');
+    expect(start.toISOString()).toBe(new Date('2026-12-05T04:00:00+02:00').toISOString());
+    expect(isFromPreviousLogicalDay(lastTouched, now, 'Africa/Cairo')).toBe(true);
+  });
+
+  it('computes checkpointAt 36 hours before dueAt', () => {
+    const due = new Date('2026-12-10T18:00:00Z');
+    const checkpoint = computeCheckpointAt(due);
+
+    expect(checkpoint?.toISOString()).toBe('2026-12-09T06:00:00.000Z');
+    expect(computeCheckpointAt(null)).toBeNull();
+  });
+});

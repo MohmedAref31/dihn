@@ -1,0 +1,41 @@
+import * as path from 'node:path';
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { CommonModule } from './common/common.module';
+import { validateEnv } from './config/env.validation';
+import { buildDataSourceOptions } from './database/data-source';
+import { AiModule } from './modules/ai/ai.module';
+import { BrainDumpsModule } from './modules/brain-dumps/brain-dumps.module';
+import { FocusModule } from './modules/focus/focus.module';
+import { GoalsModule } from './modules/goals/goals.module';
+import { HealthModule } from './modules/health/health.module';
+import { ParkingLotModule } from './modules/parking-lot/parking-lot.module';
+import { TasksModule } from './modules/tasks/tasks.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: [
+        path.resolve(process.cwd(), '.env'),
+        path.resolve(process.cwd(), '../../.env'),
+      ],
+      validate: validateEnv,
+    }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        buildDataSourceOptions(config.get<string>('DATABASE_URL')),
+    }),
+    CommonModule,
+    AiModule,
+    HealthModule,
+    GoalsModule,
+    TasksModule,
+    BrainDumpsModule,
+    ParkingLotModule,
+    FocusModule,
+  ],
+})
+export class AppModule {}
