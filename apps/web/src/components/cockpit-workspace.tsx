@@ -301,34 +301,58 @@ export function CockpitWorkspace() {
     showToast('إنجاز رائع! اكتمل الهدف بنجاح.');
   };
 
+  const runSafeMutation = async (
+    action: () => Promise<void>,
+    fallbackErrorMessage: string,
+  ) => {
+    try {
+      await action();
+    } catch (err) {
+      await refreshBoard();
+      if (err instanceof Error && err.message.toLowerCase().includes('not found')) {
+        showToast('تم تحديث القائمة لأن هذا العنصر لم يعد موجوداً.');
+        return;
+      }
+      showToast(err instanceof Error ? err.message : fallbackErrorMessage);
+    }
+  };
+
   const handleUpdateTask = async (
     taskId: string,
     payload: { title: string; entryStep: string; estimatedMinutes: number },
   ) => {
-    await dihnApi.updateTask(taskId, payload);
-    await refreshBoard();
-    showToast('تم تحديث المهمة.');
+    await runSafeMutation(async () => {
+      await dihnApi.updateTask(taskId, payload);
+      await refreshBoard();
+      showToast('تم تحديث المهمة.');
+    }, 'تعذر تحديث المهمة.');
   };
 
   const handleDeleteTask = async (taskId: string) => {
-    await dihnApi.deleteTask(taskId);
-    await refreshBoard();
-    showToast('تم حذف المهمة بهدوء.');
+    await runSafeMutation(async () => {
+      await dihnApi.deleteTask(taskId);
+      await refreshBoard();
+      showToast('تم حذف المهمة بهدوء.');
+    }, 'تعذر حذف المهمة.');
   };
 
   const handleUpdateGoal = async (
     goalId: string,
     payload: { title: string; horizon: GoalHorizon; targetAt?: string | null },
   ) => {
-    await dihnApi.updateGoal(goalId, payload);
-    await refreshBoard();
-    showToast('تم تحديث الهدف.');
+    await runSafeMutation(async () => {
+      await dihnApi.updateGoal(goalId, payload);
+      await refreshBoard();
+      showToast('تم تحديث الهدف.');
+    }, 'تعذر تحديث الهدف.');
   };
 
   const handleDeleteGoal = async (goalId: string) => {
-    await dihnApi.deleteGoal(goalId);
-    await refreshBoard();
-    showToast('تم حذف الهدف مع إبقاء مهامه محفوظةً لك.');
+    await runSafeMutation(async () => {
+      await dihnApi.deleteGoal(goalId);
+      await refreshBoard();
+      showToast('تم حذف الهدف مع إبقاء مهامه محفوظةً لك.');
+    }, 'تعذر حذف الهدف.');
   };
 
   const handleKeepYesterday = async (taskId: string) => {
