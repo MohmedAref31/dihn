@@ -135,14 +135,53 @@ export function CockpitWorkspace() {
     });
   };
 
-  const handleSavePoint = async (task: TaskDto, recapText: string) => {
+  const handleSavePoint = async (
+    task: TaskDto,
+    recapText: string,
+    nextTwoMinStep: string,
+  ) => {
     await dihnApi.createSavePoint({
       taskId: task.id,
       recapText,
-      nextTwoMinStep: task.entryStep,
+      nextTwoMinStep,
     });
     await refreshBoard();
     showToast('حُفظت نقطة العودة. يمكنك الإغلاق والعودة في أي وقت.');
+  };
+
+  const handleMoveToParking = async (task: TaskDto) => {
+    const capture = await dihnApi.parkCapture(task.title);
+    await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
+    setLastTriage((prev) =>
+      prev
+        ? {
+            ...prev,
+            createdTasks: prev.createdTasks.filter((t) => t.id !== task.id),
+          }
+        : null,
+    );
+    await refreshBoard();
+    showToast('نُقلت إلى موقف الأفكار.', async () => {
+      await dihnApi.deleteCapture(capture.id);
+      await dihnApi.updateTask(task.id, { bucket: task.bucket });
+      await refreshBoard();
+    });
+  };
+
+  const handleLinkGoal = async (taskId: string, goalId: string | null) => {
+    await dihnApi.updateTask(taskId, { goalId });
+    setLastTriage((prev) =>
+      prev
+        ? {
+            ...prev,
+            createdTasks: prev.createdTasks.map((t) =>
+              t.id === taskId ? { ...t, goalId } : t,
+            ),
+          }
+        : null,
+    );
+    await refreshBoard();
+    showToast(goalId ? 'تم ربط المهمة بالهدف.' : 'تم فك ربط الهدف.');
   };
 
   const handlePromoteTaskToNow = async (task: TaskDto) => {
@@ -217,10 +256,15 @@ export function CockpitWorkspace() {
     showToast('ثبّتنا المهمة لليوم بهدوء.');
   };
 
-  const handleMoveYesterdayLater = async (taskId: string) => {
-    await dihnApi.updateTask(taskId, { bucket: TaskBucket.LATER });
+  const handleParkYesterday = async (task: TaskDto) => {
+    const capture = await dihnApi.parkCapture(task.title);
+    await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
     await refreshBoard();
-    showToast('نُقلت المهمة إلى «لاحقاً».');
+    showToast('نُقلت المهمة إلى «موقف الأفكار».', async () => {
+      await dihnApi.deleteCapture(capture.id);
+      await dihnApi.updateTask(task.id, { bucket: task.bucket });
+      await refreshBoard();
+    });
   };
 
   const handleLetGoYesterday = async (task: TaskDto) => {
@@ -263,9 +307,14 @@ export function CockpitWorkspace() {
           <BrainDumpBar
             isSubmitting={submittingDump}
             lastTriage={lastTriage}
+            goals={
+              board ? [...board.goals.spotlight, ...board.goals.paused] : []
+            }
             onSubmitDump={handleSubmitDump}
             onDismissTriage={() => setLastTriage(null)}
             onQuickMoveTask={handleQuickMoveTask}
+            onMoveToParking={handleMoveToParking}
+            onLinkGoal={handleLinkGoal}
           />
         </header>
 
@@ -312,7 +361,7 @@ export function CockpitWorkspace() {
               <ZeroShameWhisper
                 staleTasks={board.staleYesterday}
                 onKeepToday={handleKeepYesterday}
-                onMoveLater={handleMoveYesterdayLater}
+                onParkTask={handleParkYesterday}
                 onLetGo={handleLetGoYesterday}
               />
             </div>

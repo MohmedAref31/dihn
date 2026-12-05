@@ -3,6 +3,7 @@
 import {
   BrainDumpResultDto,
   BrainDumpSource,
+  GoalDto,
   TaskBucket,
   TaskDto,
 } from '@adhd-sec-brain/shared';
@@ -35,17 +36,23 @@ interface SpeechRecognitionInstance {
 interface Props {
   isSubmitting: boolean;
   lastTriage: BrainDumpResultDto | null;
+  goals: GoalDto[];
   onSubmitDump: (rawText: string, source: BrainDumpSource) => Promise<void>;
   onDismissTriage: () => void;
   onQuickMoveTask: (task: TaskDto, nextBucket: TaskBucket) => Promise<void>;
+  onMoveToParking: (task: TaskDto) => Promise<void>;
+  onLinkGoal: (taskId: string, goalId: string | null) => Promise<void>;
 }
 
 export function BrainDumpBar({
   isSubmitting,
   lastTriage,
+  goals,
   onSubmitDump,
   onDismissTriage,
   onQuickMoveTask,
+  onMoveToParking,
+  onLinkGoal,
 }: Props) {
   const [text, setText] = useState('');
   const [source, setSource] = useState<BrainDumpSource>(BrainDumpSource.TEXT);
@@ -228,7 +235,7 @@ export function BrainDumpBar({
                       onClick={() => onQuickMoveTask(t, TaskBucket.TODAY)}
                       className="text-[10px] text-[#FDA4AF] hover:underline"
                     >
-                      انقل لليوم
+                      لليوم
                     </button>
                   ) : (
                     <button
@@ -236,9 +243,33 @@ export function BrainDumpBar({
                       onClick={() => onQuickMoveTask(t, TaskBucket.LATER)}
                       className="text-[10px] text-[#9E9398] hover:text-white"
                     >
-                      أجّل
+                      لاحقاً
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => onMoveToParking(t)}
+                    className="text-[10px] text-[#9E9398] hover:text-white"
+                  >
+                    موقف الأفكار
+                  </button>
+                  {goals.length > 0 ? (
+                    <select
+                      aria-label="ربط بهدف"
+                      value={t.goalId ?? ''}
+                      onChange={(e) =>
+                        void onLinkGoal(t.id, e.target.value ? e.target.value : null)
+                      }
+                      className="bg-black/40 border border-white/10 rounded-md px-1.5 py-0.5 text-[10px] text-[#D8CFD3] outline-none"
+                    >
+                      <option value="">بدون هدف</option>
+                      {goals.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.title}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
                 </div>
               ))}
             </div>

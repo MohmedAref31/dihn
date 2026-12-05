@@ -1,18 +1,18 @@
 'use client';
 
-import { TaskBucket, TaskDto } from '@adhd-sec-brain/shared';
+import { TaskDto } from '@adhd-sec-brain/shared';
 
 interface Props {
   staleTasks: TaskDto[];
   onKeepToday: (taskId: string) => Promise<void>;
-  onMoveLater: (taskId: string) => Promise<void>;
+  onParkTask: (task: TaskDto) => Promise<void>;
   onLetGo: (task: TaskDto) => Promise<void>;
 }
 
 export function ZeroShameWhisper({
   staleTasks,
   onKeepToday,
-  onMoveLater,
+  onParkTask,
   onLetGo,
 }: Props) {
   if (staleTasks.length === 0) return null;
@@ -37,14 +37,14 @@ export function ZeroShameWhisper({
           onClick={() => onKeepToday(first.id)}
           className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[#EFE9EC]"
         >
-          تثبيت لليوم
+          اليوم
         </button>
         <button
           type="button"
-          onClick={() => onMoveLater(first.id)}
+          onClick={() => onParkTask(first)}
           className="px-2.5 py-1 rounded-lg hover:bg-white/[0.06] text-[#B8AEB3]"
         >
-          لاحقاً
+          موقف الأفكار
         </button>
         <button
           type="button"

@@ -91,7 +91,7 @@ export class TasksService {
       taskIds.length > 0
         ? await Promise.all([
             this.stepRepo.find({
-              where: { taskId: In(taskIds), kind: MicroStepKind.WRAP_UP },
+              where: { workspaceId, taskId: In(taskIds), kind: MicroStepKind.WRAP_UP },
               order: { position: 'ASC' },
             }),
             this.savePointRepo.find({
@@ -162,7 +162,9 @@ export class TasksService {
     if (latestSavePointRow) {
       const spTask =
         openTasks.find((t) => t.id === latestSavePointRow.taskId) ??
-        (await this.taskRepo.findOne({ where: { id: latestSavePointRow.taskId } }));
+        (await this.taskRepo.findOne({
+          where: { id: latestSavePointRow.taskId, workspaceId },
+        }));
       latestWorkspaceSavePoint = toSavePointDto(
         latestSavePointRow,
         spTask?.title ?? 'مهمة سابقة',
@@ -236,18 +238,7 @@ export class TasksService {
       }
 
       const saved = await taskRepo.save(task);
-      const goal = saved.goalId
-        ? await goalRepo.findOne({ where: { id: saved.goalId } })
-        : null;
-      const wrapUpSteps = await manager.getRepository(TaskMicroStepEntity).find({
-        where: { taskId: saved.id, kind: MicroStepKind.WRAP_UP },
-        order: { position: 'ASC' },
-      });
-
-      return toTaskDto(saved, {
-        goalTitle: goal?.title ?? null,
-        wrapUpSteps,
-      });
+      return this.hydrateTaskDtoWithManager(manager, workspaceId, saved);
     });
   }
 
@@ -261,6 +252,7 @@ export class TasksService {
       AiPrompts.unblock(task.title, task.entryStep),
       UnblockSchema,
       {
+        cacheKey: `unblock:${workspaceId}:${task.title}:${task.entryStep}`,
         fallbackInput: { taskTitle: task.title },
       },
     );
@@ -270,12 +262,7 @@ export class TasksService {
     task.lastTouchedAt = new Date();
     const saved = await this.taskRepo.save(task);
 
-    const wrapUpSteps = await this.stepRepo.find({
-      where: { taskId: saved.id, kind: MicroStepKind.WRAP_UP },
-      order: { position: 'ASC' },
-    });
-
-    return toTaskDto(saved, { wrapUpSteps });
+    return this.hydrateTaskDtoWithManager(this.dataSource.manager, workspaceId, saved);
   }
 
   async getOrCreateClose10(workspaceId: string, taskId: string): Promise<TaskDto> {
@@ -285,25 +272,26 @@ export class TasksService {
     }
 
     const existing = await this.stepRepo.find({
-      where: { taskId: task.id, kind: MicroStepKind.WRAP_UP },
+      where: { workspaceId, taskId: task.id, kind: MicroStepKind.WRAP_UP },
       order: { position: 'ASC' },
     });
 
     if (existing.length > 0) {
-      return toTaskDto(task, { wrapUpSteps: existing });
+      return this.hydrateTaskDtoWithManager(this.dataSource.manager, workspaceId, task, existing);
     }
 
     const aiResult = await this.aiRouter.completeStructured(
       AiPrompts.wrapUp(task.title),
       WrapUpSchema,
       {
-        cacheKey: `wrap_up:${task.title}`,
+        cacheKey: `wrap_up:${workspaceId}:${task.title}`,
         fallbackInput: { taskTitle: task.title },
       },
     );
 
     const entities = aiResult.data.steps.map((label, idx) =>
       this.stepRepo.create({
+        workspaceId,
         taskId: task.id,
         kind: MicroStepKind.WRAP_UP,
         label,
@@ -316,7 +304,7 @@ export class TasksService {
     task.lastTouchedAt = new Date();
     await this.taskRepo.save(task);
 
-    return toTaskDto(task, { wrapUpSteps: savedSteps });
+    return this.hydrateTaskDtoWithManager(this.dataSource.manager, workspaceId, task, savedSteps);
   }
 
   async toggleMicroStep(
@@ -330,7 +318,7 @@ export class TasksService {
       throw new NotFoundException('Task not found');
     }
 
-    const step = await this.stepRepo.findOne({ where: { id: stepId, taskId } });
+    const step = await this.stepRepo.findOne({ where: { id: stepId, taskId, workspaceId } });
     if (!step) {
       throw new NotFoundException('Micro step not found');
     }
@@ -341,6 +329,35 @@ export class TasksService {
     await this.taskRepo.save(task);
 
     return toMicroStepDto(saved);
+  }
+
+  private async hydrateTaskDtoWithManager(
+    manager: DataSource['manager'],
+    workspaceId: string,
+    task: TaskEntity,
+    preloadedSteps?: TaskMicroStepEntity[],
+  ): Promise<TaskDto> {
+    const [goal, wrapUpSteps, latestSavePoint] = await Promise.all([
+      task.goalId
+        ? manager.getRepository(GoalEntity).findOne({ where: { id: task.goalId, workspaceId } })
+        : Promise.resolve(null),
+      preloadedSteps
+        ? Promise.resolve(preloadedSteps)
+        : manager.getRepository(TaskMicroStepEntity).find({
+            where: { workspaceId, taskId: task.id, kind: MicroStepKind.WRAP_UP },
+            order: { position: 'ASC' },
+          }),
+      manager.getRepository(SavePointEntity).findOne({
+        where: { workspaceId, taskId: task.id },
+        order: { createdAt: 'DESC' },
+      }),
+    ]);
+
+    return toTaskDto(task, {
+      goalTitle: goal?.title ?? null,
+      wrapUpSteps,
+      latestSavePoint,
+    });
   }
 
   private async applyBucketTransition(
@@ -354,6 +371,17 @@ export class TasksService {
     const taskRepo = manager.getRepository(TaskEntity);
     const goalRepo = manager.getRepository(GoalEntity);
     const now = new Date();
+
+    if (previousBucket === TaskBucket.DONE && nextBucket !== TaskBucket.DONE) {
+      task.completedAt = null;
+      if (task.goalId) {
+        const goal = await goalRepo.findOne({ where: { id: task.goalId, workspaceId } });
+        if (goal && goal.completedStepsCount > 0) {
+          goal.completedStepsCount -= 1;
+          await goalRepo.save(goal);
+        }
+      }
+    }
 
     if (nextBucket === TaskBucket.DONE || nextBucket === TaskBucket.LET_GO) {
       task.bucket = nextBucket;
@@ -397,6 +425,18 @@ export class TasksService {
     }
 
     if (nextBucket === TaskBucket.TODAY) {
+      if (previousBucket === TaskBucket.NOW) {
+        const todayCount = await taskRepo.count({
+          where: { workspaceId, bucket: TaskBucket.TODAY, id: Not(task.id) },
+        });
+        if (todayCount >= TODAY_QUEUE_CAP) {
+          throw new BadRequestException('Today queue cap (2) reached');
+        }
+        task.bucket = TaskBucket.TODAY;
+        task.lastTouchedAt = now;
+        return;
+      }
+
       const activeCount = await taskRepo.count({
         where: {
           workspaceId,
@@ -420,11 +460,7 @@ export class TasksService {
         if (!swapTarget) {
           throw new NotFoundException('Target task to swap not found');
         }
-        if (swapTarget.bucket === TaskBucket.NOW) {
-          task.bucket = TaskBucket.NOW;
-        } else {
-          task.bucket = TaskBucket.TODAY;
-        }
+        task.bucket = swapTarget.bucket === TaskBucket.NOW ? TaskBucket.NOW : TaskBucket.TODAY;
         swapTarget.bucket = TaskBucket.LATER;
         swapTarget.lastTouchedAt = now;
         await taskRepo.save(swapTarget);

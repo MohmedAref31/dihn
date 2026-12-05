@@ -41,15 +41,21 @@ export class BrainDumpsService {
     workspaceId: string,
     dto: CreateBrainDumpDto,
   ): Promise<BrainDumpResultDto> {
-    const activeGoals = await this.goalRepo.find({
-      where: { workspaceId, status: GoalStatus.SPOTLIGHT },
-      order: { createdAt: 'ASC' },
-    });
+    const [activeGoals, currentFocusCount] = await Promise.all([
+      this.goalRepo.find({
+        where: { workspaceId, status: GoalStatus.SPOTLIGHT },
+        order: { createdAt: 'ASC' },
+      }),
+      this.taskRepo.count({
+        where: { workspaceId, bucket: In([TaskBucket.NOW, TaskBucket.TODAY]) },
+      }),
+    ]);
 
     const aiResult = await this.aiRouter.completeStructured(
       AiPrompts.triage(
         dto.rawText,
         activeGoals.map((g) => g.title),
+        currentFocusCount,
       ),
       BrainDumpTriageSchema,
       {

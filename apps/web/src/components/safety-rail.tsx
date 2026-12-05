@@ -17,7 +17,11 @@ interface Props {
   dimmed: boolean;
   activeTab: RailTab;
   onTabChange: (tab: RailTab) => void;
-  onSavePoint: (task: TaskDto, recapText: string) => Promise<void>;
+  onSavePoint: (
+    task: TaskDto,
+    recapText: string,
+    nextTwoMinStep: string,
+  ) => Promise<void>;
   onPromoteTaskToNow: (task: TaskDto) => Promise<void>;
   onPullLaterToToday: (task: TaskDto, swapTaskId?: string) => Promise<void>;
   onPromoteCapture: (captureId: string) => Promise<void>;
@@ -45,6 +49,7 @@ export function SafetyRail({
 }: Props) {
   const [saveOpen, setSaveOpen] = useState(false);
   const [recapInput, setRecapInput] = useState('');
+  const [nextStepInput, setNextStepInput] = useState('');
   const [goalTitle, setGoalTitle] = useState('');
   const [goalHorizon, setGoalHorizon] = useState<GoalHorizon>(GoalHorizon.LONG);
   const [goalTarget, setGoalTarget] = useState('');
@@ -65,8 +70,10 @@ export function SafetyRail({
     if (!board.nowTask) return;
     const recap =
       recapInput.trim() || `توقفت أثناء العمل على "${board.nowTask.title}"`;
-    await onSavePoint(board.nowTask, recap);
+    const nextStep = nextStepInput.trim() || board.nowTask.entryStep;
+    await onSavePoint(board.nowTask, recap, nextStep);
     setRecapInput('');
+    setNextStepInput('');
     setSaveOpen(false);
   };
 
@@ -112,7 +119,12 @@ export function SafetyRail({
           {board.nowTask ? (
             <button
               type="button"
-              onClick={() => setSaveOpen((v) => !v)}
+              onClick={() => {
+                setSaveOpen((v) => !v);
+                if (!saveOpen && board.nowTask) {
+                  setNextStepInput(board.nowTask.entryStep);
+                }
+              }}
               className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.10] text-[#E6DDE1] smooth-t"
             >
               احفظ موقفي الآن
@@ -127,21 +139,30 @@ export function SafetyRail({
         </p>
 
         {saveOpen && board.nowTask ? (
-          <form onSubmit={handleSavePointSubmit} className="pt-2 flex items-center gap-2">
+          <form onSubmit={handleSavePointSubmit} className="pt-2 space-y-2">
             <input
               autoFocus
               type="text"
               value={recapInput}
               onChange={(e) => setRecapInput(e.target.value)}
               placeholder="أين توقفت بجملة قصيرة؟"
-              className="flex-1 bg-black/30 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-[#F4EFF1] outline-none placeholder:text-[#7E7479]"
+              className="w-full bg-black/30 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-[#F4EFF1] outline-none placeholder:text-[#7E7479]"
             />
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-xl bg-[#E12D48] text-white text-[11px] font-bold"
-            >
-              حفظ
-            </button>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={nextStepInput}
+                onChange={(e) => setNextStepInput(e.target.value)}
+                placeholder="الخطوة الجاية عند العودة (دقيقتين)"
+                className="flex-1 bg-black/30 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-[#F4EFF1] outline-none placeholder:text-[#7E7479]"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-xl bg-[#E12D48] text-white text-[11px] font-bold shrink-0"
+              >
+                حفظ
+              </button>
+            </div>
           </form>
         ) : null}
       </div>

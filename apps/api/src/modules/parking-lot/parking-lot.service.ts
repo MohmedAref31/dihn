@@ -1,17 +1,12 @@
-import {
-  FOCUS_CAP_TOTAL,
-  ParkedCaptureDto,
-  TaskBucket,
-  TaskDto,
-  UnblockSchema,
-} from '@adhd-sec-brain/shared';
+import { TaskBucket, TaskDto, ParkedCaptureDto, UnblockSchema } from '@adhd-sec-brain/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import {
   toParkedCaptureDto,
   toTaskDto,
 } from '../../common/mappers/domain-mappers';
+import { resolveNextFocusBucket } from '../../common/utils/focus-cap.util';
 import {
   ParkedCaptureEntity,
   TaskEntity,
@@ -74,19 +69,7 @@ export class ParkingLotService {
     return this.dataSource.transaction(async (manager) => {
       const parkedRepo = manager.getRepository(ParkedCaptureEntity);
       const taskRepo = manager.getRepository(TaskEntity);
-
-      const hasNow = await taskRepo.exist({
-        where: { workspaceId, bucket: TaskBucket.NOW },
-      });
-      const activeFocusCount = await taskRepo.count({
-        where: { workspaceId, bucket: In([TaskBucket.NOW, TaskBucket.TODAY]) },
-      });
-
-      const bucket = !hasNow
-        ? TaskBucket.NOW
-        : activeFocusCount < FOCUS_CAP_TOTAL
-          ? TaskBucket.TODAY
-          : TaskBucket.LATER;
+      const bucket = await resolveNextFocusBucket(manager, workspaceId);
 
       const createdTask = await taskRepo.save(
         taskRepo.create({

@@ -10,10 +10,13 @@ import {
 import { TaskEntity } from './task.entity';
 
 @Entity({ name: 'task_micro_steps' })
-@Index('idx_micro_steps_task_kind', ['taskId', 'kind', 'position'])
+@Index('idx_micro_steps_workspace_task_kind', ['workspaceId', 'taskId', 'kind', 'position'])
 export class TaskMicroStepEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
+
+  @Column({ name: 'workspace_id', type: 'uuid' })
+  workspaceId!: string;
 
   @Column({ name: 'task_id', type: 'uuid' })
   taskId!: string;

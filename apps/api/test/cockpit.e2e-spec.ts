@@ -134,6 +134,25 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
     expect(board.nowTask?.id).not.toBe(nowId);
     expect(board.nowTask?.title).toContain('الإيميلات');
     expect(board.goals.spotlight[0].completedStepsCount).toBe(1);
+
+    // Undo completion restores completedAt = null and decrements Goal progress
+    const undone = await request(app.getHttpServer())
+      .patch(`/tasks/${nowId}`)
+      .send({ bucket: TaskBucket.NOW })
+      .expect(200);
+    expect(undone.body.completedAt).toBeNull();
+    expect(undone.body.goalTitle).toBe('إتقان الإنجليزية');
+
+    // Demote NOW -> TODAY works cleanly without forcing back to NOW
+    const demoted = await request(app.getHttpServer())
+      .patch(`/tasks/${nowId}`)
+      .send({ bucket: TaskBucket.TODAY })
+      .expect(200);
+    expect(demoted.body.bucket).toBe(TaskBucket.TODAY);
+
+    const boardAfterUndo = (await request(app.getHttpServer()).get('/tasks/board').expect(200))
+      .body as CockpitBoardDto;
+    expect(boardAfterUndo.goals.spotlight[0].completedStepsCount).toBe(0);
   });
 
   it('enforces Spotlight Goal cap (3), generates Next Step into Later, and tracks 48h Checkpoints', async () => {

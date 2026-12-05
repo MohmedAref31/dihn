@@ -1,17 +1,22 @@
 import { AiStructuredRequest } from './ai-provider.port';
 
 export const AiPrompts = {
-  triage(rawText: string, activeGoalTitles: string[]): AiStructuredRequest {
+  triage(
+    rawText: string,
+    activeGoalTitles: string[],
+    activeFocusCount = 0,
+  ): AiStructuredRequest {
     const goalsList =
       activeGoalTitles.length > 0
         ? `Active Goals: ${activeGoalTitles.join(' | ')}`
         : 'Active Goals: none';
+    const remainingSlots = Math.max(0, 3 - activeFocusCount);
 
     return {
       operation: 'triage',
       systemPrompt:
         'You are an Arabic-first ADHD executive function assistant. Reply in natural Arabic, keeping English tech terms (like PR, API, Docker) untouched inside Arabic sentences. Split messy dumps into actionable tasks (with concrete 2-min physical entryStep), lightweight non-actionable ideas/distractions (parkedCaptures), and life goals (SHORT: day/week, LONG: multi-week). Match tasks to active goals when relevant.',
-      userPrompt: `${goalsList}\n\nBrain Dump:\n${rawText}`,
+      userPrompt: `${goalsList}\nRemaining Focus Cap slots for Today: ${remainingSlots} of 3\n\nBrain Dump:\n${rawText}`,
       jsonSchemaHint:
         '{"summary":"string","tasks":[{"title":"string","suggestedBucket":"TODAY|LATER","entryStep":"string","estimatedMinutes":5,"dueAt":null,"matchedGoalTitle":null}],"parkedCaptures":[{"title":"string"}],"newGoals":[{"title":"string","horizon":"SHORT|LONG","targetAt":null}]}',
     };

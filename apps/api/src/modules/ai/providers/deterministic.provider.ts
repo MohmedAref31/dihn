@@ -118,6 +118,12 @@ export class DeterministicProvider {
   }
 
   private unblockTask(taskTitle: string): UnblockAiOutput {
+    if (this.isMostlyLatin(taskTitle)) {
+      return {
+        entryStep: `Open what is needed for "${taskTitle.slice(0, 80)}" and write just one rough line for 2 minutes`,
+        estimatedMinutes: 2,
+      };
+    }
     return {
       entryStep: `افتح الملف أو المكان المرتبط بـ "${taskTitle.slice(0, 80)}" واكتب كلمة واحدة أو سطراً واحداً فقط بدون أي تنسيق`,
       estimatedMinutes: 2,
@@ -126,6 +132,15 @@ export class DeterministicProvider {
 
   private wrapUpTask(taskTitle: string): WrapUpAiOutput {
     const shortTitle = taskTitle.slice(0, 60);
+    if (this.isMostlyLatin(taskTitle)) {
+      return {
+        steps: [
+          `Quickly verify the key detail in "${shortTitle}"`,
+          'Save or export a cleanly named final version',
+          'Send or close with one brief wrap-up note',
+        ],
+      };
+    }
     return {
       steps: [
         `مراجعة سريعة لأهم تفصيلة في "${shortTitle}"`,
@@ -136,6 +151,11 @@ export class DeterministicProvider {
   }
 
   private refocus(taskTitle: string): RefocusAiOutput {
+    if (this.isMostlyLatin(taskTitle)) {
+      return {
+        refocusMessage: `Distraction parked safely. Take a breath and return gently to: ${taskTitle.slice(0, 90)}`,
+      };
+    }
     return {
       refocusMessage: `حفظنا التشتّت بهدوء. خذ نفساً قصيراً وارجع لخطوتك الحالية في: ${taskTitle.slice(0, 90)}`,
     };
@@ -143,11 +163,24 @@ export class DeterministicProvider {
 
   private goalNextStep(goalTitle: string): GoalNextStepAiOutput {
     const shortGoal = goalTitle.slice(0, 80);
+    if (this.isMostlyLatin(goalTitle)) {
+      return {
+        title: `10-minute focus session on: ${shortGoal}`,
+        entryStep: `Open "${shortGoal}" materials and finish just the first paragraph or 2-minute drill`,
+        estimatedMinutes: 10,
+      };
+    }
     return {
       title: `جلسة قصيرة (١٠ دقائق) للتقدم في: ${shortGoal}`,
       entryStep: `جهّز أدوات "${shortGoal}" وابدأ بأول فقرة أو تمرين واحد فقط لمدة دقيقتين`,
       estimatedMinutes: 10,
     };
+  }
+
+  private isMostlyLatin(text: string): boolean {
+    const arabicChars = (text.match(/[\u0600-\u06FF]/g) ?? []).length;
+    const latinChars = (text.match(/[A-Za-z]/g) ?? []).length;
+    return latinChars > 0 && arabicChars === 0;
   }
 
   private isGoalClause(text: string): boolean {
