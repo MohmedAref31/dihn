@@ -10,16 +10,15 @@ import {
   Check,
   Coffee,
   Pause,
-  Pencil,
   Play,
   Sparkles,
   Square,
-  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { playGentleFocusChime } from '../lib/focus-chime';
+import { ItemActionsMenu } from './item-actions-menu';
 
 interface Props {
   nowTask: TaskDto | null;
@@ -399,13 +398,13 @@ export function NowFocusMonolith({
           ) : null}
         </div>
 
-        {/* Chime Mute + Edit/Delete + SVG Ring Countdown / Count-up */}
+        {/* Actions Menu + Chime Mute + SVG Ring Countdown / Count-up */}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            title="تعديل المهمة"
-            aria-label="تعديل المهمة"
-            onClick={() => {
+          <ItemActionsMenu
+            ariaLabel="خيارات المهمة"
+            editLabel="تعديل المهمة"
+            deleteLabel="حذف المهمة"
+            onEdit={() => {
               setConfirmDelete(false);
               if (editing) {
                 setEditing(false);
@@ -416,30 +415,11 @@ export function NowFocusMonolith({
                 setEditing(true);
               }
             }}
-            className={`p-1.5 rounded-lg smooth-t ${
-              editing
-                ? 'bg-[#E12D48]/20 text-[#FDA4AF]'
-                : 'text-[#9E9398] hover:text-white hover:bg-white/[0.05]'
-            }`}
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="حذف المهمة"
-            aria-label="حذف المهمة"
-            onClick={() => {
+            onDelete={() => {
               setEditing(false);
               setConfirmDelete((v) => !v);
             }}
-            className={`p-1.5 rounded-lg smooth-t ${
-              confirmDelete
-                ? 'bg-[#E12D48]/20 text-[#FDA4AF]'
-                : 'text-[#9E9398] hover:text-[#FDA4AF] hover:bg-white/[0.05]'
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          />
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}

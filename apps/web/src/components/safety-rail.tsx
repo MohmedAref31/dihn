@@ -9,6 +9,7 @@ import {
 } from '@adhd-sec-brain/shared';
 import { FormEvent, useState } from 'react';
 import { FocusStatsPanel } from './focus-stats-panel';
+import { ItemActionsMenu } from './item-actions-menu';
 
 export type RailTab = 'today' | 'focus' | 'goals' | 'checkpoints' | 'parking' | 'later';
 
@@ -588,25 +589,16 @@ export function SafetyRail({
                       >
                         الآن
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => startEditingTask(task)}
-                        className="text-[11px] px-2 py-1 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
-                      >
-                        تعديل
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <ItemActionsMenu
+                        ariaLabel="خيارات المهمة"
+                        onEdit={() => startEditingTask(task)}
+                        onDelete={() => {
                           setEditingTaskId(null);
                           setConfirmDeleteTaskId((prev) =>
                             prev === task.id ? null : task.id,
                           );
                         }}
-                        className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
-                      >
-                        حذف
-                      </button>
+                      />
                     </div>
                   </div>
                   {renderTaskInlineControls(task)}
@@ -700,25 +692,16 @@ export function SafetyRail({
                         >
                           اكتمل ✓
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => startEditingGoal(g)}
-                          className="text-[11px] px-2 py-1 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
-                        >
-                          تعديل
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
+                        <ItemActionsMenu
+                          ariaLabel="خيارات الهدف"
+                          onEdit={() => startEditingGoal(g)}
+                          onDelete={() => {
                             setEditingGoalId(null);
                             setConfirmDeleteGoalId((prev) =>
                               prev === g.id ? null : g.id,
                             );
                           }}
-                          className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
-                        >
-                          حذف
-                        </button>
+                        />
                       </div>
                     </div>
                     {renderGoalEditAndDeleteControls(g)}
@@ -871,25 +854,16 @@ export function SafetyRail({
                             بدّل مع هدف حالي
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => startEditingGoal(pg)}
-                          className="text-[11px] px-1.5 py-0.5 rounded text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
-                        >
-                          تعديل
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
+                        <ItemActionsMenu
+                          ariaLabel="خيارات الهدف"
+                          onEdit={() => startEditingGoal(pg)}
+                          onDelete={() => {
                             setEditingGoalId(null);
                             setConfirmDeleteGoalId((prev) =>
                               prev === pg.id ? null : pg.id,
                             );
                           }}
-                          className="text-[11px] px-1.5 py-0.5 rounded text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
-                        >
-                          حذف
-                        </button>
+                        />
                       </div>
                     </div>
                     {renderGoalEditAndDeleteControls(pg)}
@@ -1031,25 +1005,16 @@ export function SafetyRail({
                           بدّل مع اليوم
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => startEditingTask(task)}
-                        className="text-[11px] px-2 py-1 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.05]"
-                      >
-                        تعديل
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <ItemActionsMenu
+                        ariaLabel="خيارات المهمة"
+                        onEdit={() => startEditingTask(task)}
+                        onDelete={() => {
                           setEditingTaskId(null);
                           setConfirmDeleteTaskId((prev) =>
                             prev === task.id ? null : task.id,
                           );
                         }}
-                        className="text-[11px] px-2 py-1 rounded-lg text-[#847A7F] hover:text-[#FDA4AF] hover:bg-white/[0.05]"
-                      >
-                        حذف
-                      </button>
+                      />
                     </div>
                   </div>
                   {renderTaskInlineControls(task)}
