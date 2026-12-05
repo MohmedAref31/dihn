@@ -47,16 +47,16 @@ export function NowFocusMonolith({
   useEffect(() => {
     if (!timerRunning) return;
     const id = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          onToggleTimer(false);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => clearInterval(id);
-  }, [timerRunning, onToggleTimer]);
+  }, [timerRunning]);
+
+  useEffect(() => {
+    if (timerRunning && secondsLeft === 0) {
+      onToggleTimer(false);
+    }
+  }, [timerRunning, secondsLeft, onToggleTimer]);
 
   const formatTimer = (sec: number) => {
     const m = String(Math.floor(sec / 60)).padStart(2, '0');

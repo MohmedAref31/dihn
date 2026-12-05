@@ -16,18 +16,25 @@ interface SpeechRecognitionAlternativeLike {
 
 interface SpeechRecognitionResultLike {
   0: SpeechRecognitionAlternativeLike;
+  isFinal?: boolean;
 }
 
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
 }
 
 interface SpeechRecognitionInstance {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -59,9 +66,11 @@ export function BrainDumpBar({
   const [voiceLang, setVoiceLang] = useState<'ar-EG' | 'ar-SA'>('ar-EG');
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const baseTextRef = useRef('');
 
   useEffect(() => {
     const win = window as unknown as {
@@ -91,7 +100,25 @@ export function BrainDumpBar({
     };
   }, []);
 
+  const mapVoiceError = (code: string): string => {
+    switch (code) {
+      case 'not-allowed':
+      case 'service-not-allowed':
+        return 'صلاحية الميكروفون مرفوضة — افتح إذن الميكروفون من شريط المتصفح وجرّب مرة أخرى.';
+      case 'audio-capture':
+        return 'لم يُعثر على ميكروفون متصل أو أن تطبيقاً آخر يستخدمه.';
+      case 'no-speech':
+        return 'لم يتم التقاط صوت واضح — اقترب من الميكروفون وجرّب مجدداً.';
+      case 'network':
+        return 'تعذر الاتصال بخدمة التعرف الصوتي في المتصفح (تحقق من الشبكة).';
+      default:
+        return 'تعذر بدء التسجيل الصوتي — يمكنك الكتابة مباشرة هنا.';
+    }
+  };
+
   const toggleVoice = () => {
+    setVoiceError(null);
+
     if (listening) {
       recognitionRef.current?.stop();
       setListening(false);
@@ -103,38 +130,75 @@ export function BrainDumpBar({
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
     };
     const Recognition = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Recognition) return;
+    if (!Recognition) {
+      setVoiceError('التسجيل الصوتي يتطلب Chrome أو Edge.');
+      return;
+    }
 
     const rec = new Recognition();
     rec.lang = voiceLang;
-    rec.interimResults = false;
+    rec.continuous = true;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
 
+    baseTextRef.current = text.trim();
+
     rec.onresult = (event) => {
-      const transcript = Array.from(event.results)
-        .map((r) => r[0]?.transcript ?? '')
-        .join(' ')
-        .trim();
-      if (transcript) {
-        setText((prev) => (prev ? `${prev}، ${transcript}` : transcript));
+      const finals: string[] = [];
+      const interims: string[] = [];
+
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const part = res?.[0]?.transcript?.trim() ?? '';
+        if (!part) continue;
+        if (res.isFinal) finals.push(part);
+        else interims.push(part);
+      }
+
+      const spoken = [...finals, ...interims].join(' ').trim();
+      if (spoken) {
+        const combined = baseTextRef.current
+          ? `${baseTextRef.current}، ${spoken}`
+          : spoken;
+        setText(combined);
         setSource(BrainDumpSource.VOICE);
       }
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+
+    rec.onerror = (event) => {
+      setListening(false);
+      if (event?.error !== 'aborted') {
+        setVoiceError(mapVoiceError(event?.error ?? 'unknown'));
+      }
+    };
+
+    rec.onend = () => {
+      setListening(false);
+    };
 
     recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
+    try {
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+      setVoiceError('تعذر تشغيل الميكروفون الآن.');
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+    }
     const trimmed = text.trim();
     if (!trimmed || isSubmitting) return;
     await onSubmitDump(trimmed, source);
+    baseTextRef.current = '';
     setText('');
     setSource(BrainDumpSource.TEXT);
+    setVoiceError(null);
   };
 
   return (
@@ -185,7 +249,18 @@ export function BrainDumpBar({
               </span>
             </button>
           </div>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            onClick={() => setVoiceError('التسجيل الصوتي يتطلب Chrome أو Edge.')}
+            title="التسجيل الصوتي يتطلب Chrome أو Edge"
+            aria-label="التسجيل الصوتي غير مدعوم"
+            className="px-3 py-2 rounded-xl text-xs bg-white/[0.03] text-[#7E7479] flex items-center gap-1.5"
+          >
+            <MicOff className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">صوت</span>
+          </button>
+        )}
 
         <button
           type="submit"
@@ -196,6 +271,20 @@ export function BrainDumpBar({
           <span>{isSubmitting ? 'جاري الفرز...' : 'فرّغ'}</span>
         </button>
       </form>
+
+      {voiceError ? (
+        <div className="rounded-xl bg-[#E09F3E]/10 border border-[#E09F3E]/30 px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#F4C97A]">
+          <span>{voiceError}</span>
+          <button
+            type="button"
+            onClick={() => setVoiceError(null)}
+            aria-label="إغلاق تنبيه الصوت"
+            className="text-[#F4C97A]/80 hover:text-white"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : null}
 
       {lastTriage ? (
         <div className="rounded-2xl bg-[#191518] border border-white/[0.08] px-4 py-3 space-y-2.5 text-xs">
