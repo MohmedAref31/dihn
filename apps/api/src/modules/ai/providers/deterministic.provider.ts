@@ -13,6 +13,7 @@ export interface DeterministicFallbackInput {
   rawText?: string;
   activeGoalTitles?: string[];
   taskTitle?: string;
+  currentEntryStep?: string;
   goalTitle?: string;
   horizon?: GoalHorizon;
 }
@@ -34,7 +35,10 @@ export class DeterministicProvider {
       case 'triage':
         return this.triageDump(input.rawText ?? '', input.activeGoalTitles ?? []);
       case 'unblock':
-        return this.unblockTask(input.taskTitle ?? 'المهمة الحالية');
+        return this.unblockTask(
+          input.taskTitle ?? 'المهمة الحالية',
+          input.currentEntryStep,
+        );
       case 'wrap_up':
         return this.wrapUpTask(input.taskTitle ?? 'المهمة الحالية');
       case 'refocus':
@@ -117,16 +121,25 @@ export class DeterministicProvider {
     };
   }
 
-  private unblockTask(taskTitle: string): UnblockAiOutput {
-    if (this.isMostlyLatin(taskTitle)) {
-      return {
-        entryStep: `Open what is needed for "${taskTitle.slice(0, 80)}" and write just one rough line for 2 minutes`,
-        estimatedMinutes: 2,
-      };
-    }
+  private unblockTask(taskTitle: string, currentEntryStep?: string): UnblockAiOutput {
+    const shortTitle = taskTitle.slice(0, 75);
+    const ladder = this.isMostlyLatin(taskTitle)
+      ? [
+          `Open what is needed for "${shortTitle}" and write just one rough line for 2 minutes`,
+          `Open only the tab or file for "${shortTitle}" and type a 3-word draft heading`,
+          `Sit with "${shortTitle}" open for 30 seconds and pick just one tiny word to start`,
+        ]
+      : [
+          `افتح الملف أو المكان المرتبط بـ "${shortTitle}" واكتب كلمة واحدة أو سطراً واحداً فقط بدون أي تنسيق`,
+          `افتح فقط التبويب أو الورقة الخاصة بـ "${shortTitle}" واكتب عنواناً من ٣ كلمات لا غير`,
+          `اجلس أمام "${shortTitle}" لـ ٣٠ ثانية فقط وجهّز الأداة بدون أي ضغط للكتابة`,
+        ];
+
+    const currentIdx = currentEntryStep ? ladder.indexOf(currentEntryStep.trim()) : -1;
+    const nextIdx = currentIdx === -1 ? 0 : (currentIdx + 1) % ladder.length;
     return {
-      entryStep: `افتح الملف أو المكان المرتبط بـ "${taskTitle.slice(0, 80)}" واكتب كلمة واحدة أو سطراً واحداً فقط بدون أي تنسيق`,
-      estimatedMinutes: 2,
+      entryStep: ladder[nextIdx],
+      estimatedMinutes: nextIdx === 0 ? 2 : 1,
     };
   }
 

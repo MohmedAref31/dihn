@@ -84,7 +84,7 @@ export class GeminiProvider implements AiProviderAdapter {
       throw new Error('GEMINI_API_KEY is missing');
     }
 
-    const model = this.configService.get<string>('GEMINI_MODEL') || 'gemini-2.5-flash';
+    const model = this.configService.get<string>('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const response = await fetch(url, {

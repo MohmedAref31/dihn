@@ -169,7 +169,7 @@ export function SafetyRail({
 
       {/* Segmented Navigation */}
       <div className="space-y-4">
-        <div className="flex items-center gap-1 overflow-x-auto pb-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {tabs.map((tab) => (
             <button
               key={tab.key}

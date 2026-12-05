@@ -29,7 +29,7 @@ export function validateEnv(raw: Record<string, unknown>): AppEnvConfig {
       raw.AI_PROVIDER_ORDER ?? 'gemini,groq,openrouter,ollama,deterministic',
     ),
     GEMINI_API_KEY: String(raw.GEMINI_API_KEY ?? ''),
-    GEMINI_MODEL: String(raw.GEMINI_MODEL ?? 'gemini-2.5-flash'),
+    GEMINI_MODEL: String(raw.GEMINI_MODEL ?? 'gemini-3.5-flash-lite'),
     GROQ_API_KEY: String(raw.GROQ_API_KEY ?? ''),
     GROQ_MODEL: String(raw.GROQ_MODEL ?? 'llama-3.3-70b-versatile'),
     OPENROUTER_API_KEY: String(raw.OPENROUTER_API_KEY ?? ''),

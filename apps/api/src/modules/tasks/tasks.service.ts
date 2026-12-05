@@ -253,7 +253,7 @@ export class TasksService {
       UnblockSchema,
       {
         cacheKey: `unblock:${workspaceId}:${task.title}:${task.entryStep}`,
-        fallbackInput: { taskTitle: task.title },
+        fallbackInput: { taskTitle: task.title, currentEntryStep: task.entryStep },
       },
     );
 
