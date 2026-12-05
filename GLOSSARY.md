@@ -74,6 +74,14 @@ _Avoid_: Subtask, Micro-step, First Step, Hint
 A three-checkbox rapid wrap-up sequence generated on demand to carry a **Task** from near-done to finished.
 _Avoid_: Wrap-up Checklist, Subtasks, Final Steps
 
+**Tunnel Focus**:
+A distraction-free, full-screen view of the **Now Task**, **Entry Step**, focus timer, **Save Point**, and quick distraction capture that hides the rest of the **Workspace** until manually exited.
+_Avoid_: Goldfish Mode, Zen Mode, Fullscreen
+
+**Friction Check**:
+A lightweight three-choice inline prompt inside the **Now Task** that names the immediate blocker (overwhelm, urge/distraction, or low energy) and routes directly to a smaller **Entry Step**, **Parking Lot**, **Save Point**, or **Ignition Spark** without tracking history.
+_Avoid_: Heart, Fight Mode, Emotion Log, Mood Tracker
+
 ### Safety Net & Continuity
 
 **Parking Lot**:
@@ -81,7 +89,7 @@ A calm holding area for **Parked Captures** so sudden ideas and distractions are
 _Avoid_: Someday, Icebox, Notes, Archive
 
 **Parked Capture**:
-A lightweight, non-actionable thought or distraction stored in the **Parking Lot** without an **Entry Step** until promoted into a **Task**.
+A lightweight, non-actionable thought, distraction, or optional URL/link captured via direct paste or OS share target and stored in the **Parking Lot** without an **Entry Step** until promoted into a **Task**.
 _Avoid_: Idea Task, Tangent Ticket, Reminder
 
 **Checkpoint**:
@@ -95,6 +103,10 @@ _Avoid_: Bookmark, Draft, Session Note, Log
 **Stale Task**:
 A **Task** remaining open from a previous **Logical Day** that enters a zero-shame reset prompt (`Keep Today`, `Parking Lot`, or `Let Go`).
 _Avoid_: Overdue Task, Failed Task, Late Item
+
+**Night Brief**:
+An optional evening handoff selecting tomorrow's single starting **Task** and expected morning energy so the next **Logical Day** opens with the **Now Task** already staged.
+_Avoid_: Sleep Setup, Evening Journal, Tomorrow Plan
 
 ### Focus Sessions & Rhythm
 

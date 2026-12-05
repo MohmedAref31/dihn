@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Headers,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { WorkspaceContextService } from '../../common/context/workspace-context.service';
 import {
@@ -20,6 +22,11 @@ export class ParkingLotController {
     private readonly parkingLotService: ParkingLotService,
     private readonly workspaceContext: WorkspaceContextService,
   ) {}
+
+  @Get('fetch-meta')
+  fetchMeta(@Query('url') url: string) {
+    return this.parkingLotService.fetchMeta(url);
+  }
 
   @Post()
   create(

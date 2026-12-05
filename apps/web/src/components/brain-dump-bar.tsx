@@ -9,7 +9,10 @@ import {
 } from '@adhd-sec-brain/shared';
 import { Mic, Sparkles, Square, X } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { dihnApi } from '../lib/api-client';
+import {
+  formatRecordSeconds,
+  useVoiceCapture,
+} from '../hooks/use-voice-capture';
 
 interface Props {
   isSubmitting: boolean;
@@ -20,23 +23,6 @@ interface Props {
   onQuickMoveTask: (task: TaskDto, nextBucket: TaskBucket) => Promise<void>;
   onMoveToParking: (task: TaskDto) => Promise<void>;
   onLinkGoal: (taskId: string, goalId: string | null) => Promise<void>;
-}
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      if (commaIdx === -1) {
-        reject(new Error('Failed to encode audio'));
-        return;
-      }
-      resolve(result.slice(commaIdx + 1));
-    };
-    reader.onerror = () => reject(new Error('Failed to read audio'));
-    reader.readAsDataURL(blob);
-  });
 }
 
 export function BrainDumpBar({
@@ -51,15 +37,24 @@ export function BrainDumpBar({
 }: Props) {
   const [text, setText] = useState('');
   const [source, setSource] = useState<BrainDumpSource>(BrainDumpSource.TEXT);
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+
+  const {
+    recording,
+    transcribing,
+    recordSeconds,
+    voiceError,
+    toggleVoice,
+    stopIfRecording,
+    clearVoiceError,
+  } = useVoiceCapture({
+    onTranscript: (transcript) => {
+      setText((prev) => (prev.trim() ? `${prev.trim()}، ${transcript}` : transcript));
+      setSource(BrainDumpSource.VOICE);
+      inputRef.current?.focus();
+    },
+  });
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -79,141 +74,18 @@ export function BrainDumpBar({
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-        recorderRef.current.stop();
-      }
-      streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
-  useEffect(() => {
-    if (!recording) {
-      setRecordSeconds(0);
-      return;
-    }
-    const id = setInterval(() => {
-      setRecordSeconds((s) => s + 1);
-    }, 1000);
-    return () => clearInterval(id);
-  }, [recording]);
-
-  const stopTracks = () => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-  };
-
-  const toggleVoice = async () => {
-    setVoiceError(null);
-
-    if (recording && recorderRef.current) {
-      recorderRef.current.stop();
-      setRecording(false);
-      return;
-    }
-
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
-    ) {
-      setVoiceError('المتصفح لا يدعم تسجيل الصوت.');
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-
-      const preferredTypes = [
-        'audio/webm;codecs=opus',
-        'audio/webm',
-        'audio/mp4',
-        'audio/ogg',
-      ];
-      const supportedType = preferredTypes.find((t) =>
-        MediaRecorder.isTypeSupported(t),
-      );
-
-      const recorder = supportedType
-        ? new MediaRecorder(stream, { mimeType: supportedType })
-        : new MediaRecorder(stream);
-
-      chunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = async () => {
-        stopTracks();
-        const rawMime = recorder.mimeType || supportedType || 'audio/webm';
-        const cleanMime = rawMime.split(';')[0]?.trim() || 'audio/webm';
-        const blob = new Blob(chunksRef.current, { type: cleanMime });
-        chunksRef.current = [];
-
-        if (blob.size < 400) {
-          setVoiceError('التسجيل قصير جداً — اضغط وتحدّث ثم اضغط إيقاف.');
-          return;
-        }
-
-        setTranscribing(true);
-        try {
-          const base64 = await blobToBase64(blob);
-          const { transcript } = await dihnApi.transcribeVoice(base64, cleanMime);
-          if (transcript) {
-            setText((prev) => (prev.trim() ? `${prev.trim()}، ${transcript}` : transcript));
-            setSource(BrainDumpSource.VOICE);
-            inputRef.current?.focus();
-          }
-        } catch (err) {
-          setVoiceError(
-            err instanceof Error
-              ? err.message
-              : 'تعذر تحويل الصوت لنص — يمكنك الكتابة مباشرة.',
-          );
-        } finally {
-          setTranscribing(false);
-        }
-      };
-
-      recorderRef.current = recorder;
-      recorder.start();
-      setRecording(true);
-    } catch (err) {
-      stopTracks();
-      setRecording(false);
-      const name = err instanceof Error ? err.name : '';
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setVoiceError(
-          'صلاحية الميكروفون مرفوضة — افتح إذن الميكروفون من شريط المتصفح وجرّب مجدداً.',
-        );
-      } else if (name === 'NotFoundError') {
-        setVoiceError('لم يُعثر على ميكروفون متصل بالجهاز.');
-      } else {
-        setVoiceError('تعذر تشغيل الميكروفون الآن.');
-      }
-    }
-  };
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (recording && recorderRef.current) {
-      recorderRef.current.stop();
-      setRecording(false);
-    }
+    stopIfRecording();
     const trimmed = text.trim();
     if (!trimmed || isSubmitting) return;
     await onSubmitDump(trimmed, source);
     setText('');
     setSource(BrainDumpSource.TEXT);
-    setVoiceError(null);
-  };
-
-  const formatRecTime = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = String(sec % 60).padStart(2, '0');
-    return `${m}:${s}`;
+    clearVoiceError();
   };
 
   return (
@@ -250,7 +122,7 @@ export function BrainDumpBar({
           {recording ? (
             <>
               <Square className="w-3 h-3 fill-current" />
-              <span className="tabular-nums">{formatRecTime(recordSeconds)}</span>
+              <span className="tabular-nums">{formatRecordSeconds(recordSeconds)}</span>
             </>
           ) : (
             <>
@@ -277,7 +149,7 @@ export function BrainDumpBar({
           <span>{voiceError}</span>
           <button
             type="button"
-            onClick={() => setVoiceError(null)}
+            onClick={clearVoiceError}
             aria-label="إغلاق تنبيه الصوت"
             className="text-[#F4C97A]/80 hover:text-white"
           >

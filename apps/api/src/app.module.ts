@@ -14,6 +14,7 @@ import { BrainDumpsModule } from './modules/brain-dumps/brain-dumps.module';
 import { FocusModule } from './modules/focus/focus.module';
 import { GoalsModule } from './modules/goals/goals.module';
 import { HealthModule } from './modules/health/health.module';
+import { NightBriefModule } from './modules/night-brief/night-brief.module';
 import { ParkingLotModule } from './modules/parking-lot/parking-lot.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 
@@ -41,6 +42,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     TasksModule,
     BrainDumpsModule,
     ParkingLotModule,
+    NightBriefModule,
     FocusModule,
   ],
   providers: [

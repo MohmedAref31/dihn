@@ -15,6 +15,8 @@ import {
   GoalHorizon,
   GoalStatus,
   MicroStepDto,
+  MorningEnergy,
+  NightBriefDto,
   ParkedCaptureDto,
   RecurrenceCadence,
   RecurringStepDto,
@@ -204,10 +206,30 @@ export const dihnApi = {
     return apiFetch<TaskDto>(`/goals/${goalId}/next-step`, { method: 'POST' });
   },
 
-  parkCapture(title: string): Promise<ParkedCaptureDto> {
+  parkCapture(title?: string, url?: string): Promise<ParkedCaptureDto> {
     return apiFetch<ParkedCaptureDto>('/parking-lot', {
       method: 'POST',
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({
+        ...(title?.trim() ? { title: title.trim() } : {}),
+        ...(url?.trim() ? { url: url.trim() } : {}),
+      }),
+    });
+  },
+
+  upsertNightBrief(payload: {
+    taskId?: string | null;
+    firstMoveTitle?: string;
+    morningEnergy: MorningEnergy;
+  }): Promise<NightBriefDto> {
+    return apiFetch<NightBriefDto>('/night-brief', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteNightBrief(): Promise<{ deleted: boolean }> {
+    return apiFetch<{ deleted: boolean }>('/night-brief', {
+      method: 'DELETE',
     });
   },
 

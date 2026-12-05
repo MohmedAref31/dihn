@@ -1,6 +1,7 @@
 import {
   GoalDto,
   MicroStepDto,
+  NightBriefDto,
   ParkedCaptureDto,
   RecurringStepDto,
   SavePointDto,
@@ -9,6 +10,7 @@ import {
 import {
   GoalEntity,
   GoalRecurringStepEntity,
+  NightBriefEntity,
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
@@ -84,8 +86,21 @@ export function toParkedCaptureDto(
   return {
     id: capture.id,
     title: capture.title,
+    url: capture.url ?? null,
     promotedTaskId: capture.promotedTaskId,
     createdAt: capture.createdAt.toISOString(),
+  };
+}
+
+export function toNightBriefDto(brief: NightBriefEntity): NightBriefDto {
+  return {
+    id: brief.id,
+    targetLogicalDate: brief.targetLogicalDate,
+    taskId: brief.taskId ?? null,
+    firstMoveTitle: brief.firstMoveTitle,
+    morningEnergy: brief.morningEnergy,
+    appliedAt: brief.appliedAt ? brief.appliedAt.toISOString() : null,
+    createdAt: brief.createdAt.toISOString(),
   };
 }
 

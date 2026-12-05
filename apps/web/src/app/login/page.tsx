@@ -1,16 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { FormEvent, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
 import {
   dihnApi,
   getStoredAuthToken,
   setStoredAuthToken,
 } from '../../lib/api-client';
 
-export default function LoginPage() {
+function getSafeNextPath(rawNext: string | null): string {
+  if (!rawNext) return '/';
+  if (rawNext.startsWith('/') && !rawNext.startsWith('//')) {
+    return rawNext;
+  }
+  return '/';
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = getSafeNextPath(searchParams.get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -18,9 +28,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (getStoredAuthToken()) {
-      router.replace('/');
+      router.replace(nextPath);
     }
-  }, [router]);
+  }, [router, nextPath]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -33,7 +43,7 @@ export default function LoginPage() {
         password,
       });
       setStoredAuthToken(res.accessToken);
-      router.replace('/');
+      router.replace(nextPath);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'تعذر تسجيل الدخول حالياً.',
@@ -103,5 +113,13 @@ export default function LoginPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

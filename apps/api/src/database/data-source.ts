@@ -6,6 +6,7 @@ import {
   FocusSessionEntity,
   GoalEntity,
   GoalRecurringStepEntity,
+  NightBriefEntity,
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
@@ -19,6 +20,7 @@ import { AddWorkspaceIdToMicroSteps1700000000002 } from './migrations/1700000000
 import { AddFocusSessions1700000000003 } from './migrations/1700000000003-AddFocusSessions';
 import { AddGoalRecurringSteps1700000000004 } from './migrations/1700000000004-AddGoalRecurringSteps';
 import { AddUsersAndAiKeys1700000000005 } from './migrations/1700000000005-AddUsersAndAiKeys';
+import { AddNightBriefsAndCaptureUrl1700000000006 } from './migrations/1700000000006-AddNightBriefsAndCaptureUrl';
 
 function loadRootEnv(): void {
   const candidates = [
@@ -50,6 +52,7 @@ export const DATABASE_ENTITIES = [
   WorkspaceEntity,
   GoalEntity,
   GoalRecurringStepEntity,
+  NightBriefEntity,
   BrainDumpEntity,
   TaskEntity,
   TaskMicroStepEntity,
@@ -66,6 +69,7 @@ export const DATABASE_MIGRATIONS = [
   AddFocusSessions1700000000003,
   AddGoalRecurringSteps1700000000004,
   AddUsersAndAiKeys1700000000005,
+  AddNightBriefsAndCaptureUrl1700000000006,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {

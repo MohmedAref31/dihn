@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Aref_Ruqaa, Cairo } from 'next/font/google';
+import { PwaRegister } from '../components/pwa-register';
 import './globals.css';
 
 const cairo = Cairo({
@@ -41,6 +42,7 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" className={`${cairo.variable} ${arefRuqaa.variable}`}>
       <body className="font-cairo antialiased selection:bg-[#E12D48]/30 selection:text-white">
+        <PwaRegister />
         {children}
       </body>
     </html>

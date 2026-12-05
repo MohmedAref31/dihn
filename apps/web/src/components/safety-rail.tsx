@@ -5,15 +5,15 @@ import {
   FocusStatsDto,
   GoalDto,
   GoalHorizon,
+  RecurrenceCadence,
   TaskDto,
 } from '@adhd-sec-brain/shared';
+import { ExternalLink } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { FocusStatsPanel } from './focus-stats-panel';
 import { ItemActionsMenu } from './item-actions-menu';
 
 export type RailTab = 'today' | 'focus' | 'goals' | 'checkpoints' | 'parking' | 'later';
-
-import { RecurrenceCadence } from '@adhd-sec-brain/shared';
 
 interface Props {
   board: CockpitBoardDto;
@@ -28,6 +28,7 @@ interface Props {
   ) => Promise<void>;
   onPromoteTaskToNow: (task: TaskDto) => Promise<void>;
   onPullLaterToToday: (task: TaskDto, swapTaskId?: string) => Promise<void>;
+  onParkCapture: (input: string) => Promise<void>;
   onPromoteCapture: (captureId: string) => Promise<void>;
   onDeleteCapture: (captureId: string) => Promise<void>;
   onCreateGoal: (title: string, horizon: GoalHorizon, targetAt?: string | null) => Promise<void>;
@@ -76,6 +77,7 @@ export function SafetyRail({
   onSavePoint,
   onPromoteTaskToNow,
   onPullLaterToToday,
+  onParkCapture,
   onPromoteCapture,
   onDeleteCapture,
   onCreateGoal,
@@ -99,6 +101,8 @@ export function SafetyRail({
   const [busyGoalId, setBusyGoalId] = useState<string | null>(null);
   const [swapTargetForTask, setSwapTargetForTask] = useState<string | null>(null);
   const [swapTargetForGoal, setSwapTargetForGoal] = useState<string | null>(null);
+  const [parkingInput, setParkingInput] = useState('');
+  const [parkingBusy, setParkingBusy] = useState(false);
 
   const tabs: Array<{ key: RailTab; label: string }> = [
     { key: 'today', label: `اليوم (${board.focusCapCount}/٣)` },
@@ -921,36 +925,92 @@ export function SafetyRail({
 
         {/* Tab 4: Lightweight Parking Lot */}
         {activeTab === 'parking' ? (
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
+            <form
+              onSubmit={async (e: FormEvent) => {
+                e.preventDefault();
+                const trimmed = parkingInput.trim();
+                if (!trimmed) return;
+                setParkingBusy(true);
+                try {
+                  await onParkCapture(trimmed);
+                  setParkingInput('');
+                } finally {
+                  setParkingBusy(false);
+                }
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={parkingInput}
+                onChange={(e) => setParkingInput(e.target.value)}
+                placeholder="اركن فكرة أو رابط https://..."
+                className="flex-1 bg-[#121012] border border-white/10 focus:border-[#E12D48]/60 rounded-xl px-3 py-1.5 text-xs text-[#F4EFF1] outline-none placeholder:text-[#7E7479]"
+              />
+              <button
+                type="submit"
+                disabled={parkingBusy || !parkingInput.trim()}
+                className="px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#F4EFF1] disabled:opacity-45 shrink-0"
+              >
+                {parkingBusy ? '...' : 'اركن'}
+              </button>
+            </form>
+
             {board.parkingLot.length === 0 ? (
               <div className="py-6 text-center text-xs text-[#7E7479]">
-                موقف الأفكار فارغ — أي تشتّت أو فكرة جانبية ستُحفظ هنا بأمان.
+                موقف الأفكار فارغ — أي تشتّت أو فكرة جانبية أو رابط سيُحفظ هنا بأمان.
               </div>
             ) : (
-              board.parkingLot.map((cap) => (
-                <div
-                  key={cap.id}
-                  className="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl hover:bg-white/[0.04] smooth-t"
-                >
-                  <span className="text-sm text-[#ECE5E8] truncate">{cap.title}</span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onPromoteCapture(cap.id)}
-                      className="text-[11px] px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E12D48]/25 hover:text-[#FDA4AF] text-[#C8BFC3]"
-                    >
-                      حوّلها لمهمة
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteCapture(cap.id)}
-                      className="text-[11px] px-2 py-1 rounded-lg text-[#7E7479] hover:text-white"
-                    >
-                      حذف
-                    </button>
+              board.parkingLot.map((cap) => {
+                let hostLabel: string | null = null;
+                if (cap.url) {
+                  try {
+                    hostLabel = new URL(cap.url).hostname.replace(/^www\./, '');
+                  } catch {
+                    hostLabel = cap.url;
+                  }
+                }
+                return (
+                  <div
+                    key={cap.id}
+                    className="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl hover:bg-white/[0.04] smooth-t"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-sm text-[#ECE5E8] truncate">{cap.title}</div>
+                      {cap.url && hostLabel ? (
+                        <a
+                          href={cap.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#5EEAD4] hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span dir="ltr" className="truncate max-w-[180px]">
+                            {hostLabel}
+                          </span>
+                        </a>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onPromoteCapture(cap.id)}
+                        className="text-[11px] px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E12D48]/25 hover:text-[#FDA4AF] text-[#C8BFC3]"
+                      >
+                        حوّلها لمهمة
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCapture(cap.id)}
+                        className="text-[11px] px-2 py-1 rounded-lg text-[#7E7479] hover:text-white"
+                      >
+                        حذف
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         ) : null}

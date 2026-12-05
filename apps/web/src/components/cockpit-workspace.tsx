@@ -12,11 +12,12 @@ import {
   FocusStatsDto,
   GoalHorizon,
   GoalStatus,
+  MorningEnergy,
   RecurrenceCadence,
   TaskBucket,
   TaskDto,
 } from '@adhd-sec-brain/shared';
-import { LogOut, Settings } from 'lucide-react';
+import { LogOut, Minimize2, Moon, Settings } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -27,6 +28,7 @@ import {
 } from '../lib/api-client';
 import { AiSettingsModal } from './ai-settings-modal';
 import { BrainDumpBar } from './brain-dump-bar';
+import { NightBriefModal } from './night-brief-modal';
 import { NowFocusMonolith } from './now-focus-monolith';
 import { RailTab, SafetyRail } from './safety-rail';
 import { ZeroShameWhisper } from './zero-shame-whisper';
@@ -47,6 +49,8 @@ export function CockpitWorkspace() {
   const [currentUser, setCurrentUser] = useState<AuthUserDto | null>(null);
   const [aiKeys, setAiKeys] = useState<AiKeyStatusDto[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [nightBriefOpen, setNightBriefOpen] = useState(false);
+  const [tunnelMode, setTunnelMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittingDump, setSubmittingDump] = useState(false);
@@ -117,6 +121,23 @@ export function CockpitWorkspace() {
       window.removeEventListener('focus', syncIfNeeded);
     };
   }, [refreshBoard]);
+
+  useEffect(() => {
+    if (!tunnelMode) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTunnelMode(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [tunnelMode]);
+
+  useEffect(() => {
+    if (tunnelMode && !board?.nowTask) {
+      setTunnelMode(false);
+    }
+  }, [tunnelMode, board?.nowTask]);
 
   const handleLogout = () => {
     clearStoredAuthToken();
@@ -322,6 +343,31 @@ export function CockpitWorkspace() {
     await dihnApi.deleteCapture(captureId);
     await refreshBoard();
     showToast('تمت إزالة الفكرة من موقف الأفكار.');
+  };
+
+  const handleParkCapture = async (input: string) => {
+    const trimmed = input.trim();
+    if (!trimmed) return;
+    const isUrl = /^https?:\/\/\S+$/i.test(trimmed);
+    await dihnApi.parkCapture(isUrl ? undefined : trimmed, isUrl ? trimmed : undefined);
+    await refreshBoard();
+    showToast('حُفظت في موقف الأفكار بهدوء.');
+  };
+
+  const handleSaveNightBrief = async (payload: {
+    taskId?: string | null;
+    firstMoveTitle?: string;
+    morningEnergy: MorningEnergy;
+  }) => {
+    await dihnApi.upsertNightBrief(payload);
+    await refreshBoard();
+    showToast('حُفظت خطة غدٍ وستظهر عند الفجر (٤:٠٠ ص).');
+  };
+
+  const handleClearNightBrief = async () => {
+    await dihnApi.deleteNightBrief();
+    await refreshBoard();
+    showToast('تم إلغاء خطة غدٍ.');
   };
 
   const handleCreateGoal = async (
@@ -534,67 +580,90 @@ export function CockpitWorkspace() {
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
   const hasAnyAiKey = aiKeys.some((k) => k.configured);
+  const inTunnel = Boolean(tunnelMode && board?.nowTask);
+  const nightBriefCandidates = board
+    ? [board.nowTask, ...board.todayQueue, ...board.later].filter(
+        (t): t is TaskDto => Boolean(t),
+      )
+    : [];
 
   return (
     <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
       <div className="max-w-5xl mx-auto space-y-7">
-        {/* Top Identity + Brain Dump Capture */}
-        <header className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-baseline gap-3">
-              <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[#FAF6F8]">
-                ذِهن
-              </span>
-              <span className="text-xs text-[#9E9398]">مساعدك التنفيذي الخارجي</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8E8388]">
-              {currentUser ? (
-                <span className="hidden sm:inline text-[#C8BFC3] px-2">
-                  أهلاً، {currentUser.name}
+        {/* Top Identity + Brain Dump Capture (hidden in Tunnel Focus) */}
+        {!inTunnel ? (
+          <header className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-baseline gap-3">
+                <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[#FAF6F8]">
+                  ذِهن
                 </span>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#D8CFD3] smooth-t"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>مفاتيح AI</span>
-                {aiKeys.length > 0 && !hasAnyAiKey ? (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#E09F3E]"
-                    title="أضف مفتاح AI مجاني لتحسين الترتيب"
-                  />
+                <span className="text-xs text-[#9E9398]">مساعدك التنفيذي الخارجي</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8E8388]">
+                {currentUser ? (
+                  <span className="hidden sm:inline text-[#C8BFC3] px-2">
+                    أهلاً، {currentUser.name}
+                  </span>
                 ) : null}
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="تسجيل الخروج"
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#E12D48]/15 hover:text-[#FDA4AF] border border-white/[0.08] text-[#B8AEB3] smooth-t"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>خروج</span>
-              </button>
-              <kbd className="hidden md:inline px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono">
-                Ctrl+K
-              </kbd>
+                <button
+                  type="button"
+                  onClick={() => setNightBriefOpen(true)}
+                  title="إغلاق المساء — تهيئة أول خطوة لغدٍ"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#D8CFD3] smooth-t"
+                >
+                  <Moon className="w-3.5 h-3.5 text-[#5EEAD4]" />
+                  <span>إغلاق المساء</span>
+                  {board?.pendingNightBrief ? (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-[#5EEAD4]"
+                      title="خطة غدٍ جاهزة"
+                    />
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#D8CFD3] smooth-t"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  <span>مفاتيح AI</span>
+                  {aiKeys.length > 0 && !hasAnyAiKey ? (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-[#E09F3E]"
+                      title="أضف مفتاح AI مجاني لتحسين الترتيب"
+                    />
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="تسجيل الخروج"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#E12D48]/15 hover:text-[#FDA4AF] border border-white/[0.08] text-[#B8AEB3] smooth-t"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>خروج</span>
+                </button>
+                <kbd className="hidden md:inline px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono">
+                  Ctrl+K
+                </kbd>
+              </div>
             </div>
-          </div>
 
-          <BrainDumpBar
-            isSubmitting={submittingDump}
-            lastTriage={lastTriage}
-            goals={
-              board ? [...board.goals.spotlight, ...board.goals.paused] : []
-            }
-            onSubmitDump={handleSubmitDump}
-            onDismissTriage={() => setLastTriage(null)}
-            onQuickMoveTask={handleQuickMoveTask}
-            onMoveToParking={handleMoveToParking}
-            onLinkGoal={handleLinkGoal}
-          />
-        </header>
+            <BrainDumpBar
+              isSubmitting={submittingDump}
+              lastTriage={lastTriage}
+              goals={
+                board ? [...board.goals.spotlight, ...board.goals.paused] : []
+              }
+              onSubmitDump={handleSubmitDump}
+              onDismissTriage={() => setLastTriage(null)}
+              onQuickMoveTask={handleQuickMoveTask}
+              onMoveToParking={handleMoveToParking}
+              onLinkGoal={handleLinkGoal}
+            />
+          </header>
+        ) : null}
 
         {errorMsg ? (
           <div className="rounded-2xl p-4 bg-[#E12D48]/12 border border-[#E12D48]/35 text-xs flex items-center justify-between gap-3">
@@ -624,6 +693,45 @@ export function CockpitWorkspace() {
               <div className="lg:col-span-5 safety-rail rounded-3xl h-80 animate-pulse" />
             </div>
           </div>
+        ) : inTunnel ? (
+          <div className="max-w-2xl mx-auto min-h-[82vh] flex flex-col justify-center space-y-4">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setTunnelMode(false)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-[#D8CFD3] smooth-t"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>خروج من النفق (Esc)</span>
+              </button>
+            </div>
+            <NowFocusMonolith
+              nowTask={board.nowTask}
+              upcomingHoursLabel={
+                upcomingForNow
+                  ? `متابعة خلال ${upcomingForNow.hoursRemaining} ساعة`
+                  : null
+              }
+              activeSession={focusStats?.activeSession ?? null}
+              focusDimmed={Boolean(isFocusDimmed)}
+              tunnelMode={true}
+              morningEnergy={board.activeNightBrief?.morningEnergy ?? null}
+              onToggleTunnelMode={() => setTunnelMode(false)}
+              onSavePoint={handleSavePoint}
+              onStartSession={handleStartSession}
+              onPauseSession={handlePauseSession}
+              onResumeSession={handleResumeSession}
+              onExtendSession={handleExtendSession}
+              onFinishSession={handleFinishSession}
+              onStuck={handleStuck}
+              onDrifted={handleDrifted}
+              onOpenClose10={handleOpenClose10}
+              onToggleMicroStep={handleToggleMicroStep}
+              onCompleteTask={handleCompleteTask}
+              onUpdateTask={handleUpdateTask}
+              onDeleteTask={handleDeleteTask}
+            />
+          </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             <div className="lg:col-span-7 space-y-4">
@@ -636,6 +744,10 @@ export function CockpitWorkspace() {
                 }
                 activeSession={focusStats?.activeSession ?? null}
                 focusDimmed={Boolean(isFocusDimmed)}
+                tunnelMode={false}
+                morningEnergy={board.activeNightBrief?.morningEnergy ?? null}
+                onToggleTunnelMode={() => setTunnelMode(true)}
+                onSavePoint={handleSavePoint}
                 onStartSession={handleStartSession}
                 onPauseSession={handlePauseSession}
                 onResumeSession={handleResumeSession}
@@ -668,6 +780,7 @@ export function CockpitWorkspace() {
                 onSavePoint={handleSavePoint}
                 onPromoteTaskToNow={handlePromoteTaskToNow}
                 onPullLaterToToday={handlePullLaterToToday}
+                onParkCapture={handleParkCapture}
                 onPromoteCapture={handlePromoteCapture}
                 onDeleteCapture={handleDeleteCapture}
                 onCreateGoal={handleCreateGoal}
@@ -686,6 +799,15 @@ export function CockpitWorkspace() {
           </div>
         )}
       </div>
+
+      <NightBriefModal
+        open={nightBriefOpen}
+        candidateTasks={nightBriefCandidates}
+        pendingBrief={board?.pendingNightBrief ?? null}
+        onClose={() => setNightBriefOpen(false)}
+        onSave={handleSaveNightBrief}
+        onClear={handleClearNightBrief}
+      />
 
       <AiSettingsModal
         open={settingsOpen}

@@ -33,6 +33,9 @@ export class ParkedCaptureEntity {
   @Column({ type: 'varchar', length: 240 })
   title!: string;
 
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  url!: string | null;
+
   @Column({ name: 'promoted_task_id', type: 'uuid', nullable: true })
   promotedTaskId!: string | null;
 

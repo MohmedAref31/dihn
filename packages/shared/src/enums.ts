@@ -66,3 +66,9 @@ export enum RecurrenceCadence {
   DAILY = 'DAILY',
   WEEKDAYS = 'WEEKDAYS',
 }
+
+export enum MorningEnergy {
+  HEAVY = 'HEAVY',
+  OK = 'OK',
+  SHARP = 'SHARP',
+}

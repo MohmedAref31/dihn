@@ -23,6 +23,7 @@ import { DataSource, In, IsNull, Not, Repository } from 'typeorm';
 import {
   toGoalDto,
   toMicroStepDto,
+  toNightBriefDto,
   toParkedCaptureDto,
   toRecurringStepDto,
   toSavePointDto,
@@ -31,11 +32,13 @@ import {
 import {
   computeCheckpointAt,
   getLogicalDateKey,
+  getNextLogicalDateKey,
   isFromPreviousLogicalDay,
 } from '../../common/utils/logical-day.util';
 import {
   GoalEntity,
   GoalRecurringStepEntity,
+  NightBriefEntity,
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
@@ -62,6 +65,8 @@ export class TasksService {
     private readonly parkedRepo: Repository<ParkedCaptureEntity>,
     @InjectRepository(SavePointEntity)
     private readonly savePointRepo: Repository<SavePointEntity>,
+    @InjectRepository(NightBriefEntity)
+    private readonly nightBriefRepo: Repository<NightBriefEntity>,
     private readonly aiRouter: AiRouterService,
     private readonly dataSource: DataSource,
   ) {}
@@ -69,11 +74,20 @@ export class TasksService {
   async getBoard(workspaceId: string, timezone: string): Promise<CockpitBoardDto> {
     const now = new Date();
     const todayKey = getLogicalDateKey(now, timezone);
+    const tomorrowKey = getNextLogicalDateKey(now, timezone);
 
     await this.materializeDailyGoalSteps(workspaceId, timezone, now, todayKey);
+    await this.applyNightBriefForToday(workspaceId, todayKey, now);
 
-    const [openTasks, goals, recurringSteps, parkedCaptures, latestSavePointRow] =
-      await Promise.all([
+    const [
+      openTasks,
+      goals,
+      recurringSteps,
+      parkedCaptures,
+      latestSavePointRow,
+      activeNightBriefRow,
+      pendingNightBriefRow,
+    ] = await Promise.all([
         this.taskRepo.find({
           where: {
             workspaceId,
@@ -99,6 +113,16 @@ export class TasksService {
         this.savePointRepo.findOne({
           where: { workspaceId },
           order: { createdAt: 'DESC' },
+        }),
+        this.nightBriefRepo.findOne({
+          where: {
+            workspaceId,
+            targetLogicalDate: todayKey,
+            appliedAt: Not(IsNull()),
+          },
+        }),
+        this.nightBriefRepo.findOne({
+          where: { workspaceId, targetLogicalDate: tomorrowKey },
         }),
       ]);
 
@@ -220,6 +244,12 @@ export class TasksService {
       staleYesterday,
       latestWorkspaceSavePoint,
       focusCapCount: (nowTask ? 1 : 0) + todayQueue.length,
+      activeNightBrief: activeNightBriefRow
+        ? toNightBriefDto(activeNightBriefRow)
+        : null,
+      pendingNightBrief: pendingNightBriefRow
+        ? toNightBriefDto(pendingNightBriefRow)
+        : null,
     };
   }
 
@@ -655,6 +685,83 @@ export class TasksService {
         if (rule.lastSpawnedLogicalDate === todayKey) continue;
         await spawnTaskForRecurringStep(manager, workspaceId, rule, now, timezone);
       }
+    });
+  }
+
+  private async applyNightBriefForToday(
+    workspaceId: string,
+    todayKey: string,
+    now: Date,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const briefRepo = manager.getRepository(NightBriefEntity);
+      const taskRepo = manager.getRepository(TaskEntity);
+
+      const brief = await briefRepo.findOne({
+        where: {
+          workspaceId,
+          targetLogicalDate: todayKey,
+          appliedAt: IsNull(),
+        },
+      });
+      if (!brief) return;
+
+      let targetTask: TaskEntity | null = brief.taskId
+        ? await taskRepo.findOne({
+            where: {
+              id: brief.taskId,
+              workspaceId,
+              bucket: In([TaskBucket.NOW, TaskBucket.TODAY, TaskBucket.LATER]),
+            },
+          })
+        : null;
+
+      if (!targetTask || targetTask.bucket !== TaskBucket.NOW) {
+        const currentNowTasks = await taskRepo.find({
+          where: { workspaceId, bucket: TaskBucket.NOW },
+        });
+        for (const prev of currentNowTasks) {
+          if (targetTask && prev.id === targetTask.id) continue;
+          await closeActiveSessionsForTask(manager, workspaceId, prev.id, now);
+          prev.bucket = TaskBucket.TODAY;
+          prev.sortOrder = 0;
+          await taskRepo.save(prev);
+        }
+      }
+
+      if (!targetTask) {
+        targetTask = await taskRepo.save(
+          taskRepo.create({
+            workspaceId,
+            title: brief.firstMoveTitle,
+            bucket: TaskBucket.NOW,
+            entryStep: 'افتح الخطوة الأولى لمدة دقيقتين فقط',
+            estimatedMinutes: 5,
+            sortOrder: 0,
+            lastTouchedAt: now,
+          }),
+        );
+      } else {
+        targetTask.bucket = TaskBucket.NOW;
+        targetTask.sortOrder = 0;
+        targetTask.lastTouchedAt = now;
+        targetTask = await taskRepo.save(targetTask);
+      }
+
+      const todayTasks = await taskRepo.find({
+        where: { workspaceId, bucket: TaskBucket.TODAY },
+        order: { sortOrder: 'ASC', createdAt: 'ASC' },
+      });
+      if (todayTasks.length > TODAY_QUEUE_CAP) {
+        for (const extra of todayTasks.slice(TODAY_QUEUE_CAP)) {
+          extra.bucket = TaskBucket.LATER;
+          await taskRepo.save(extra);
+        }
+      }
+
+      brief.taskId = targetTask.id;
+      brief.appliedAt = now;
+      await briefRepo.save(brief);
     });
   }
 }

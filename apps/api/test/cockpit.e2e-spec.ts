@@ -6,6 +6,7 @@ import {
   FocusStatsDto,
   GoalHorizon,
   GoalStatus,
+  MorningEnergy,
   RecurrenceCadence,
   TaskBucket,
 } from '@adhd-sec-brain/shared';
@@ -15,6 +16,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import { getLogicalDateKey } from '../src/common/utils/logical-day.util';
 import { AI_PROVIDERS } from '../src/modules/ai/ai-provider.port';
 
 describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
@@ -64,7 +66,7 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      `TRUNCATE TABLE "workspace_ai_keys", "users", "focus_sessions", "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goal_recurring_steps", "goals" CASCADE`,
+      `TRUNCATE TABLE "night_briefs", "workspace_ai_keys", "users", "focus_sessions", "save_points", "task_micro_steps", "parked_captures", "tasks", "brain_dumps", "goal_recurring_steps", "goals" CASCADE`,
     );
     await dataSource.query(`DELETE FROM "workspaces" WHERE id <> $1`, [
       DEFAULT_WORKSPACE_ID,
@@ -577,5 +579,74 @@ describe('Dihn Cockpit API (e2e against PostgreSQL)', () => {
     );
     expect(geminiEntry.configured).toBe(false);
     expect(geminiEntry.keyHint).toBeNull();
+  });
+
+  it('stores ParkedCapture URLs and auto-applies Night Brief on the new Logical Day without violating Focus Cap = 3', async () => {
+    // 1. ParkedCapture stores optional URL and surfaces it on /tasks/board
+    const captureRes = await authed()
+      .post('/parking-lot')
+      .send({
+        title: 'مرجع توثيق TypeScript',
+        url: 'https://www.typescriptlang.org/docs/',
+      })
+      .expect(201);
+    expect(captureRes.body.url).toBe('https://www.typescriptlang.org/docs/');
+
+    await authed()
+      .post('/parking-lot')
+      .send({
+        title: 'خطير',
+        url: 'javascript:alert(1)',
+      })
+      .expect(400);
+
+    // 2. Fill Focus Cap = 3 (1 NOW + 2 TODAY)
+    await authed()
+      .post('/brain-dumps')
+      .send({
+        rawText: 'لازم أكتب التقرير اليوم، ولازم أراجع الكود اليوم، ولازم أرسل البريد اليوم',
+      })
+      .expect(201);
+
+    const beforeBoard = (await authed().get('/tasks/board').expect(200))
+      .body as CockpitBoardDto;
+    expect(beforeBoard.focusCapCount).toBe(3);
+    expect(beforeBoard.parkingLot[0].url).toBe('https://www.typescriptlang.org/docs/');
+
+    // 3. Stage Night Brief for tomorrow -> appears in pendingNightBrief without disturbing NOW
+    const stageRes = await authed()
+      .put('/night-brief')
+      .send({
+        firstMoveTitle: 'ابدأ مراجعة خطة الإطلاق بهدوء',
+        morningEnergy: MorningEnergy.HEAVY,
+      })
+      .expect(200);
+    expect(stageRes.body.appliedAt).toBeNull();
+    expect(stageRes.body.morningEnergy).toBe(MorningEnergy.HEAVY);
+
+    const stagedBoard = (await authed().get('/tasks/board').expect(200))
+      .body as CockpitBoardDto;
+    expect(stagedBoard.pendingNightBrief?.firstMoveTitle).toBe(
+      'ابدأ مراجعة خطة الإطلاق بهدوء',
+    );
+    expect(stagedBoard.activeNightBrief).toBeNull();
+    expect(stagedBoard.nowTask?.id).toBe(beforeBoard.nowTask?.id);
+
+    // 4. Advance staged brief to today's Logical Day -> promotes to NOW & overflows extra TODAY task to LATER
+    const todayKey = getLogicalDateKey(new Date(), 'Africa/Cairo');
+    await dataSource.query(
+      `UPDATE night_briefs SET target_logical_date = $1 WHERE id = $2`,
+      [todayKey, stageRes.body.id],
+    );
+
+    const morningBoard = (await authed().get('/tasks/board').expect(200))
+      .body as CockpitBoardDto;
+    expect(morningBoard.nowTask?.title).toBe('ابدأ مراجعة خطة الإطلاق بهدوء');
+    expect(morningBoard.focusCapCount).toBe(3);
+    expect(morningBoard.todayQueue).toHaveLength(2);
+    expect(morningBoard.later.length).toBeGreaterThanOrEqual(1);
+    expect(morningBoard.activeNightBrief?.morningEnergy).toBe(MorningEnergy.HEAVY);
+    expect(morningBoard.activeNightBrief?.appliedAt).toBeTruthy();
+    expect(morningBoard.pendingNightBrief).toBeNull();
   });
 });

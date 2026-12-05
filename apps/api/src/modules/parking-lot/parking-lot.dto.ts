@@ -1,10 +1,15 @@
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateParkedCaptureDto {
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(240)
-  title!: string;
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  url?: string;
 }
 
 export class PromoteParkedCaptureDto {

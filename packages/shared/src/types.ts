@@ -5,6 +5,7 @@ import {
   GoalHorizon,
   GoalStatus,
   MicroStepKind,
+  MorningEnergy,
   RecurrenceCadence,
   TaskBucket,
 } from './enums';
@@ -75,7 +76,18 @@ export interface TaskDto {
 export interface ParkedCaptureDto {
   id: string;
   title: string;
+  url: string | null;
   promotedTaskId: string | null;
+  createdAt: string;
+}
+
+export interface NightBriefDto {
+  id: string;
+  targetLogicalDate: string;
+  taskId: string | null;
+  firstMoveTitle: string;
+  morningEnergy: MorningEnergy;
+  appliedAt: string | null;
   createdAt: string;
 }
 
@@ -101,6 +113,8 @@ export interface CockpitBoardDto {
   staleYesterday: TaskDto[];
   latestWorkspaceSavePoint: SavePointDto | null;
   focusCapCount: number;
+  activeNightBrief: NightBriefDto | null;
+  pendingNightBrief: NightBriefDto | null;
 }
 
 export interface BrainDumpResultDto {

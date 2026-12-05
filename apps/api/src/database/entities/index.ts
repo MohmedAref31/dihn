@@ -9,3 +9,4 @@ export { FocusSessionEntity } from './focus-session.entity';
 export { GoalRecurringStepEntity } from './goal-recurring-step.entity';
 export { UserEntity } from './user.entity';
 export { WorkspaceAiKeyEntity } from './workspace-ai-key.entity';
+export { NightBriefEntity } from './night-brief.entity';

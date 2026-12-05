@@ -1,5 +1,9 @@
 import { TaskBucket, TaskDto, ParkedCaptureDto, UnblockSchema } from '@adhd-sec-brain/shared';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import {
@@ -7,6 +11,10 @@ import {
   toTaskDto,
 } from '../../common/mappers/domain-mappers';
 import { resolveNextFocusBucket } from '../../common/utils/focus-cap.util';
+import {
+  fetchSafePageTitle,
+  normalizeHttpUrl,
+} from '../../common/utils/url-meta.util';
 import {
   ParkedCaptureEntity,
   TaskEntity,
@@ -31,14 +39,48 @@ export class ParkingLotService {
     workspaceId: string,
     dto: CreateParkedCaptureDto,
   ): Promise<ParkedCaptureDto> {
+    const rawTitle = dto.title?.trim() ?? '';
+    const rawUrl = dto.url?.trim() ?? '';
+    if (!rawTitle && !rawUrl) {
+      throw new BadRequestException('Title or URL is required');
+    }
+
+    let normalizedUrl: string | null = null;
+    if (rawUrl) {
+      normalizedUrl = normalizeHttpUrl(rawUrl);
+      if (!normalizedUrl) {
+        throw new BadRequestException('Invalid HTTP/HTTPS URL');
+      }
+    } else if (rawTitle) {
+      normalizedUrl = normalizeHttpUrl(rawTitle);
+    }
+
+    let finalTitle = rawTitle;
+    if (
+      normalizedUrl &&
+      (!finalTitle || normalizeHttpUrl(finalTitle) === normalizedUrl)
+    ) {
+      finalTitle = await fetchSafePageTitle(normalizedUrl);
+    }
+
     const saved = await this.parkedRepo.save(
       this.parkedRepo.create({
         workspaceId,
-        title: dto.title.trim(),
+        title: finalTitle.slice(0, 240),
+        url: normalizedUrl,
         promotedTaskId: null,
       }),
     );
     return toParkedCaptureDto(saved);
+  }
+
+  async fetchMeta(rawUrl: string): Promise<{ url: string; title: string }> {
+    const url = normalizeHttpUrl(rawUrl ?? '');
+    if (!url) {
+      throw new BadRequestException('Invalid HTTP/HTTPS URL');
+    }
+    const title = await fetchSafePageTitle(url);
+    return { url, title };
   }
 
   async promote(

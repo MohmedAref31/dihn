@@ -4,11 +4,15 @@ import {
   FocusSessionDto,
   FocusSessionMode,
   FocusSessionStatus,
+  MorningEnergy,
   TaskDto,
 } from '@adhd-sec-brain/shared';
 import {
+  Bookmark,
   Check,
   Coffee,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Sparkles,
@@ -25,6 +29,14 @@ interface Props {
   upcomingHoursLabel: string | null;
   activeSession: FocusSessionDto | null;
   focusDimmed: boolean;
+  tunnelMode: boolean;
+  morningEnergy?: MorningEnergy | null;
+  onToggleTunnelMode: () => void;
+  onSavePoint: (
+    task: TaskDto,
+    recapText: string,
+    nextTwoMinStep: string,
+  ) => Promise<void>;
   onStartSession: (
     mode: FocusSessionMode,
     plannedSeconds?: number,
@@ -76,6 +88,10 @@ export function NowFocusMonolith({
   upcomingHoursLabel,
   activeSession,
   focusDimmed,
+  tunnelMode,
+  morningEnergy,
+  onToggleTunnelMode,
+  onSavePoint,
   onStartSession,
   onPauseSession,
   onResumeSession,
@@ -97,6 +113,11 @@ export function NowFocusMonolith({
 
   const [close10Open, setClose10Open] = useState(false);
   const [driftedOpen, setDriftedOpen] = useState(false);
+  const [frictionOpen, setFrictionOpen] = useState(false);
+  const [breatheSeconds, setBreatheSeconds] = useState<number | null>(null);
+  const [savePointOpen, setSavePointOpen] = useState(false);
+  const [saveRecap, setSaveRecap] = useState('');
+  const [saveNextStep, setSaveNextStep] = useState('');
   const [distractionText, setDistractionText] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -110,15 +131,27 @@ export function NowFocusMonolith({
   useEffect(() => {
     setClose10Open(false);
     setDriftedOpen(false);
+    setFrictionOpen(false);
+    setBreatheSeconds(null);
+    setSavePointOpen(false);
+    setSaveRecap('');
+    setSaveNextStep('');
     setDistractionText('');
     setEditing(false);
     setConfirmDelete(false);
   }, [nowTask?.id]);
 
   useEffect(() => {
+    if (morningEnergy === MorningEnergy.HEAVY) {
+      setSelectedPresetKey('spark');
+    }
+  }, [morningEnergy]);
+
+  useEffect(() => {
     if (
       activeSession?.status !== FocusSessionStatus.ACTIVE &&
-      breatherSeconds === null
+      breatherSeconds === null &&
+      (breatheSeconds === null || breatheSeconds <= 0)
     ) {
       return;
     }
@@ -128,9 +161,13 @@ export function NowFocusMonolith({
         if (prev === null) return null;
         return prev <= 1 ? null : prev - 1;
       });
+      setBreatheSeconds((prev) => {
+        if (prev === null || prev <= 0) return prev;
+        return prev - 1;
+      });
     }, 1000);
     return () => clearInterval(id);
-  }, [activeSession?.status, breatherSeconds]);
+  }, [activeSession?.status, breatherSeconds, breatheSeconds]);
 
   const elapsedSeconds = useMemo(() => {
     if (!activeSession) return 0;
@@ -211,6 +248,19 @@ export function NowFocusMonolith({
     try {
       setNowMs(Date.now());
       await onStartSession(activePreset.mode, activePreset.seconds, free);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleStartSparkDirect = async () => {
+    setBreatherSeconds(null);
+    setFrictionOpen(false);
+    setBreatheSeconds(null);
+    setBusyAction('start');
+    try {
+      setNowMs(Date.now());
+      await onStartSession(FocusSessionMode.SPARK, 120, false);
     } finally {
       setBusyAction(null);
     }
@@ -398,8 +448,21 @@ export function NowFocusMonolith({
           ) : null}
         </div>
 
-        {/* Actions Menu + Chime Mute + SVG Ring Countdown / Count-up */}
+        {/* Tunnel Mode + Actions Menu + Chime Mute + SVG Ring Countdown / Count-up */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleTunnelMode}
+            title={tunnelMode ? 'خروج من وضع النفق (Esc)' : 'وضع النفق — إخفاء كل ما عدا هذه المهمة'}
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium smooth-t ${
+              tunnelMode
+                ? 'bg-[#E12D48]/20 text-[#FDA4AF] border border-[#E12D48]/35'
+                : 'text-[#9E9398] hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            {tunnelMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{tunnelMode ? 'خروج من النفق' : 'وضع النفق'}</span>
+          </button>
           <ItemActionsMenu
             ariaLabel="خيارات المهمة"
             editLabel="تعديل المهمة"
@@ -565,6 +628,12 @@ export function NowFocusMonolith({
         </form>
       ) : (
         <>
+          {morningEnergy === MorningEnergy.HEAVY && !activeSession ? (
+            <div className="rounded-xl px-3.5 py-2 bg-[#5EEAD4]/10 border border-[#5EEAD4]/25 text-xs text-[#99F6E4]">
+              صباحك هادئ — خطوتك الأولى جاهزة، ابدأ بشرارة دقيقتين فقط.
+            </div>
+          ) : null}
+
           {/* Hero Task Title (Aref Ruqaa Display) */}
           <h1 className="font-ruqaa text-2xl sm:text-[34px] font-bold leading-[1.65] text-[#FAF6F8]">
             {nowTask.title}
@@ -760,10 +829,17 @@ export function NowFocusMonolith({
             <button
               type="button"
               disabled={busyAction === 'stuck'}
-              onClick={handleStuckClick}
-              className="px-3 py-1.5 rounded-xl text-[#C8BFC3] hover:text-white hover:bg-white/[0.06] smooth-t disabled:opacity-50"
+              onClick={() => {
+                setFrictionOpen((v) => !v);
+                setBreatheSeconds(null);
+              }}
+              className={`px-3 py-1.5 rounded-xl smooth-t disabled:opacity-50 ${
+                frictionOpen
+                  ? 'bg-[#E12D48]/15 text-[#FDA4AF]'
+                  : 'text-[#C8BFC3] hover:text-white hover:bg-white/[0.06]'
+              }`}
             >
-              {busyAction === 'stuck' ? 'جاري التصغير...' : 'عالق؟ صغّرها'}
+              {busyAction === 'stuck' ? 'جاري التصغير...' : 'عالق؟'}
             </button>
             <span className="text-white/15">•</span>
             <button
@@ -776,6 +852,22 @@ export function NowFocusMonolith({
               }`}
             >
               تشتّت
+            </button>
+            <span className="text-white/15">•</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSavePointOpen((v) => !v);
+                if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
+              }}
+              className={`px-3 py-1.5 rounded-xl smooth-t flex items-center gap-1 ${
+                savePointOpen
+                  ? 'bg-[#34A876]/15 text-[#5EEAD4]'
+                  : 'text-[#C8BFC3] hover:text-white hover:bg-white/[0.06]'
+              }`}
+            >
+              <Bookmark className="w-3 h-3" />
+              <span>نقطة عودة</span>
             </button>
           </div>
 
@@ -792,6 +884,139 @@ export function NowFocusMonolith({
           </button>
         </div>
       </div>
+
+      {/* 3-Choice Inline Friction Check */}
+      {frictionOpen ? (
+        <div className="pt-4 border-t border-white/[0.07] space-y-3 text-xs">
+          <div className="text-[#D8CFD3] font-semibold">
+            ما الذي يوقفك الآن؟ (اختر بدون حكم)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={busyAction === 'stuck'}
+              onClick={async () => {
+                await handleStuckClick();
+              }}
+              className="rounded-xl p-3 text-start bg-white/[0.04] hover:bg-[#E12D48]/15 border border-white/[0.08] space-y-1 smooth-t"
+            >
+              <div className="font-bold text-[#FAF6F8]">كبير عليّ / مش عارف أبدأ</div>
+              <div className="text-[11px] text-[#9E9398]">تصغير خطوة البداية الآن</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setBreatheSeconds(10)}
+              className="rounded-xl p-3 text-start bg-white/[0.04] hover:bg-[#E09F3E]/15 border border-white/[0.08] space-y-1 smooth-t"
+            >
+              <div className="font-bold text-[#FAF6F8]">مشتّت / رغبة هروب</div>
+              <div className="text-[11px] text-[#9E9398]">وقفة ١٠ ثوانٍ لكسر الاندفاع</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFrictionOpen(false);
+                setBreatheSeconds(null);
+                setSavePointOpen(true);
+                if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
+              }}
+              className="rounded-xl p-3 text-start bg-white/[0.04] hover:bg-[#34A876]/15 border border-white/[0.08] space-y-1 smooth-t"
+            >
+              <div className="font-bold text-[#FAF6F8]">طاقتي منخفضة</div>
+              <div className="text-[11px] text-[#9E9398]">احفظ نقطة عودة بلا ذنب</div>
+            </button>
+          </div>
+
+          {breatheSeconds !== null ? (
+            <div className="rounded-2xl p-3.5 bg-[#E09F3E]/10 border border-[#E09F3E]/25 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[#F4C97A] leading-relaxed">
+                {breatheSeconds > 0
+                  ? `سمّيت الرغبة وهذا نصف الحل — خذ نفساً هادئاً (${breatheSeconds} ث)`
+                  : 'انتهت العشر ثوانٍ — اختر خطوتك القادمة بهدوء:'}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFrictionOpen(false);
+                    setBreatheSeconds(null);
+                    setDriftedOpen(true);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-[#FAF6F8] font-semibold"
+                >
+                  اركن التشتيت
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleStartSparkDirect()}
+                  className="px-3 py-1.5 rounded-lg bg-[#E12D48] hover:bg-[#C8233C] text-white font-bold"
+                >
+                  ٢ د شرارة
+                </button>
+              </div>
+            </div>
+          ) : !activeSession ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => void handleStartSparkDirect()}
+                className="px-3 py-1.5 rounded-xl bg-[#E12D48]/18 hover:bg-[#E12D48]/28 text-[#FDA4AF] font-semibold"
+              >
+                جرّب ٢ د شرارة فقط
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Inline Compact Save Point Form */}
+      {savePointOpen ? (
+        <form
+          onSubmit={async (e: FormEvent) => {
+            e.preventDefault();
+            setBusyAction('savePoint');
+            try {
+              const recap =
+                saveRecap.trim() || `توقفت أثناء العمل على "${nowTask.title}"`;
+              const nextStep = saveNextStep.trim() || nowTask.entryStep;
+              await onSavePoint(nowTask, recap, nextStep);
+              setSaveRecap('');
+              setSavePointOpen(false);
+            } finally {
+              setBusyAction(null);
+            }
+          }}
+          className="pt-4 border-t border-white/[0.07] space-y-2.5 text-xs"
+        >
+          <div className="font-semibold text-[#5EEAD4]">
+            حفظ نقطة عودة — توقف بأمان وعد لاحقاً في ثانيتين:
+          </div>
+          <input
+            type="text"
+            value={saveRecap}
+            onChange={(e) => setSaveRecap(e.target.value)}
+            placeholder="أين وصلت بالضبط؟"
+            className="w-full bg-black/25 border border-white/10 focus:border-[#34A876]/60 rounded-xl px-3 py-2 text-xs text-[#F4EFF1] outline-none placeholder:text-[#7E7479]"
+          />
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={saveNextStep}
+              onChange={(e) => setSaveNextStep(e.target.value)}
+              placeholder="أول خطوة دقيقتين عند العودة..."
+              className="flex-1 bg-black/25 border border-white/10 focus:border-[#34A876]/60 rounded-xl px-3 py-2 text-xs text-[#F4EFF1] outline-none placeholder:text-[#7E7479]"
+            />
+            <button
+              type="submit"
+              disabled={busyAction === 'savePoint'}
+              className="px-3.5 py-2 rounded-xl bg-[#34A876] hover:bg-[#3EBC86] text-[#0B1912] font-bold shrink-0 disabled:opacity-50"
+            >
+              {busyAction === 'savePoint' ? '...' : 'حفظ'}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {/* Inline 1-line Distraction Capture on Drifted */}
       {driftedOpen ? (
