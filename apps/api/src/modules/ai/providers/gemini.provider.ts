@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AiProviderAdapter,
@@ -17,6 +17,68 @@ export class GeminiProvider implements AiProviderAdapter {
   }
 
   async generateJson(request: AiStructuredRequest): Promise<string> {
+    return this.callGemini({
+      systemInstruction: {
+        parts: [{ text: `${request.systemPrompt}\nJSON shape:\n${request.jsonSchemaHint}` }],
+      },
+      contents: [{ role: 'user', parts: [{ text: request.userPrompt }] }],
+      temperature: 0.2,
+    });
+  }
+
+  async transcribeAudio(audioBase64: string, mimeType: string): Promise<string> {
+    if (!this.isConfigured()) {
+      throw new BadRequestException(
+        'مفتاح GEMINI_API_KEY غير مضاف في ملف .env لتشغيل تحويل الصوت.',
+      );
+    }
+
+    const raw = await this.callGemini({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: 'Transcribe this voice note accurately in its original language (mostly Egyptian/Modern Standard Arabic, keeping any English tech terms as spoken). Return valid JSON: {"transcript":"..."} with no extra commentary.',
+            },
+            {
+              inlineData: {
+                mimeType,
+                data: audioBase64,
+              },
+            },
+          ],
+        },
+      ],
+      temperature: 0.1,
+      timeoutMs: 30000,
+    });
+
+    const cleaned = raw
+      .trim()
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```$/i, '')
+      .trim();
+
+    try {
+      const parsed = JSON.parse(cleaned) as { transcript?: unknown };
+      if (typeof parsed.transcript === 'string' && parsed.transcript.trim()) {
+        return parsed.transcript.trim();
+      }
+    } catch {
+      if (cleaned) return cleaned;
+    }
+
+    throw new BadRequestException('لم يُلتقط كلام واضح في التسجيل.');
+  }
+
+  private async callGemini(options: {
+    systemInstruction?: { parts: Array<{ text: string }> };
+    contents: Array<{ role: string; parts: Array<Record<string, unknown>> }>;
+    temperature: number;
+    timeoutMs?: number;
+  }): Promise<string> {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey) {
       throw new Error('GEMINI_API_KEY is missing');
@@ -28,14 +90,12 @@ export class GeminiProvider implements AiProviderAdapter {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
       body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: `${request.systemPrompt}\nJSON shape:\n${request.jsonSchemaHint}` }],
-        },
-        contents: [{ role: 'user', parts: [{ text: request.userPrompt }] }],
+        ...(options.systemInstruction ? { systemInstruction: options.systemInstruction } : {}),
+        contents: options.contents,
         generationConfig: {
-          temperature: 0.2,
+          temperature: options.temperature,
           responseMimeType: 'application/json',
         },
       }),

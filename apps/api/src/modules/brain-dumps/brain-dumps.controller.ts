@@ -1,6 +1,6 @@
 import { Body, Controller, Headers, Post } from '@nestjs/common';
 import { WorkspaceContextService } from '../../common/context/workspace-context.service';
-import { CreateBrainDumpDto } from './brain-dumps.dto';
+import { CreateBrainDumpDto, TranscribeVoiceDto } from './brain-dumps.dto';
 import { BrainDumpsService } from './brain-dumps.service';
 
 @Controller('brain-dumps')
@@ -17,5 +17,10 @@ export class BrainDumpsController {
   ) {
     const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
     return this.brainDumpsService.create(workspaceId, dto);
+  }
+
+  @Post('transcribe')
+  transcribe(@Body() dto: TranscribeVoiceDto) {
+    return this.brainDumpsService.transcribeVoice(dto);
   }
 }

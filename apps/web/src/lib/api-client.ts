@@ -64,6 +64,16 @@ export const dihnApi = {
     });
   },
 
+  transcribeVoice(
+    audioBase64: string,
+    mimeType: string,
+  ): Promise<{ transcript: string }> {
+    return apiFetch<{ transcript: string }>('/brain-dumps/transcribe', {
+      method: 'POST',
+      body: JSON.stringify({ audioBase64, mimeType }),
+    });
+  },
+
   updateTask(
     taskId: string,
     payload: {

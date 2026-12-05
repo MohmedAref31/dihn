@@ -11,3 +11,15 @@ export class CreateBrainDumpDto {
   @IsEnum(BrainDumpSource)
   source?: BrainDumpSource;
 }
+
+export class TranscribeVoiceDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(10_000_000)
+  audioBase64!: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(64)
+  mimeType!: string;
+}

@@ -65,6 +65,6 @@ import { OpenAiCompatibleProvider } from './providers/openai-compatible.provider
       ) => new AiRouterService(providers, deterministic, config),
     },
   ],
-  exports: [AiRouterService],
+  exports: [AiRouterService, GeminiProvider],
 })
 export class AiModule {}

@@ -24,7 +24,8 @@ import {
 } from '../../database/entities/index';
 import { AiPrompts } from '../ai/ai-prompts';
 import { AiRouterService } from '../ai/ai-router.service';
-import { CreateBrainDumpDto } from './brain-dumps.dto';
+import { GeminiProvider } from '../ai/providers/gemini.provider';
+import { CreateBrainDumpDto, TranscribeVoiceDto } from './brain-dumps.dto';
 
 @Injectable()
 export class BrainDumpsService {
@@ -34,8 +35,18 @@ export class BrainDumpsService {
     @InjectRepository(TaskEntity)
     private readonly taskRepo: Repository<TaskEntity>,
     private readonly aiRouter: AiRouterService,
+    private readonly geminiProvider: GeminiProvider,
     private readonly dataSource: DataSource,
   ) {}
+
+  async transcribeVoice(dto: TranscribeVoiceDto): Promise<{ transcript: string }> {
+    const cleanMime = dto.mimeType.split(';')[0]?.trim() || 'audio/webm';
+    const transcript = await this.geminiProvider.transcribeAudio(
+      dto.audioBase64,
+      cleanMime,
+    );
+    return { transcript };
+  }
 
   async create(
     workspaceId: string,
