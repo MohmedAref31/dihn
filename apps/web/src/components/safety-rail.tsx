@@ -469,12 +469,12 @@ export function SafetyRail({
 
   return (
     <aside
-      className={`safety-rail rounded-3xl p-5 sm:p-6 space-y-6 smooth-t ${
+      className={`safety-rail rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4 sm:space-y-6 smooth-t ${
         dimmed ? 'opacity-40 hover:opacity-100' : 'opacity-100'
       }`}
     >
       {/* Save Point Anchor */}
-      <div className="space-y-2.5 pb-5 border-b border-white/[0.07]">
+      <div className="space-y-2 pb-3.5 sm:pb-5 border-b border-white/[0.07]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-[#FDA4AF]">
             نقطة العودة
@@ -537,14 +537,14 @@ export function SafetyRail({
       </div>
 
       {/* Segmented Navigation */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="space-y-3 sm:space-y-4">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible sm:gap-1.5">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => onTabChange(tab.key)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap smooth-t ${
+              className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap smooth-t ${
                 activeTab === tab.key
                   ? 'bg-[#E12D48]/18 text-[#FDA4AF]'
                   : 'text-[#8F858A] hover:text-[#D8CFD3] hover:bg-white/[0.04]'
@@ -559,7 +559,7 @@ export function SafetyRail({
         {activeTab === 'today' ? (
           <div className="space-y-1.5">
             {board.todayQueue.length === 0 ? (
-              <div className="py-6 text-center text-xs text-[#7E7479]">
+              <div className="py-4 sm:py-6 text-center text-xs text-[#7E7479]">
                 قائمة الانتظار لليوم فارغة — يمكنك سحب مهمة من «لاحقاً» أو تفريغ فكرة جديدة.
               </div>
             ) : (

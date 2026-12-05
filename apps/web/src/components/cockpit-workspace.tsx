@@ -588,12 +588,12 @@ export function CockpitWorkspace() {
     : [];
 
   return (
-    <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
-      <div className="max-w-5xl mx-auto space-y-7">
+    <main className="min-h-screen px-3 py-4 sm:px-8 sm:py-10">
+      <div className="max-w-5xl mx-auto space-y-4 sm:space-y-7">
         {/* Top Identity + Brain Dump Capture (hidden in Tunnel Focus) */}
         {!inTunnel ? (
-          <header className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <header className="space-y-3 sm:space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div className="flex items-baseline gap-3">
                 <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[#FAF6F8]">
                   ذِهن
@@ -688,9 +688,9 @@ export function CockpitWorkspace() {
                 جاري إيقاظ الخادم بهدوء... قد يستغرق الأمر بضع ثوانٍ عند أول فتح.
               </div>
             ) : null}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-              <div className="lg:col-span-7 focus-monolith rounded-3xl h-80 animate-pulse" />
-              <div className="lg:col-span-5 safety-rail rounded-3xl h-80 animate-pulse" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8">
+              <div className="lg:col-span-7 focus-monolith rounded-2xl sm:rounded-3xl h-72 sm:h-80 animate-pulse" />
+              <div className="lg:col-span-5 safety-rail rounded-2xl sm:rounded-3xl h-72 sm:h-80 animate-pulse" />
             </div>
           </div>
         ) : inTunnel ? (
@@ -733,8 +733,8 @@ export function CockpitWorkspace() {
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-            <div className="lg:col-span-7 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
+            <div className="lg:col-span-7 space-y-3 sm:space-y-4">
               <NowFocusMonolith
                 nowTask={board.nowTask}
                 upcomingHoursLabel={

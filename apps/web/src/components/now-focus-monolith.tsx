@@ -280,7 +280,7 @@ export function NowFocusMonolith({
   if (!nowTask) {
     return (
       <section
-        className={`focus-monolith ${focusDimmed ? 'focus-monolith-active' : ''} rounded-3xl p-7 sm:p-9 space-y-6 smooth-t`}
+        className={`focus-monolith ${focusDimmed ? 'focus-monolith-active' : ''} rounded-2xl sm:rounded-3xl p-5 sm:p-9 space-y-4 sm:space-y-6 smooth-t`}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] text-xs text-[#C8BFC3]">
@@ -424,15 +424,15 @@ export function NowFocusMonolith({
 
   return (
     <section
-      className={`focus-monolith ${focusDimmed ? 'focus-monolith-active' : ''} rounded-3xl p-6 sm:p-9 space-y-7 smooth-t`}
+      className={`focus-monolith ${focusDimmed ? 'focus-monolith-active' : ''} rounded-2xl sm:rounded-3xl p-4 sm:p-9 space-y-4 sm:space-y-6 smooth-t`}
     >
       {/* Top Status Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="w-2 h-2 rounded-full bg-[#E12D48]" />
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 min-w-0">
+          <span className="w-2 h-2 rounded-full bg-[#E12D48] shrink-0" />
           <span className="text-xs font-bold tracking-wide text-[#FDA4AF]">الآن فقط</span>
           {nowTask.goalTitle ? (
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/[0.06] text-[#E6DDE1]">
+            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/[0.06] text-[#E6DDE1] max-w-full truncate">
               من هدف: {nowTask.goalTitle}
             </span>
           ) : null}
@@ -635,7 +635,7 @@ export function NowFocusMonolith({
           ) : null}
 
           {/* Hero Task Title (Aref Ruqaa Display) */}
-          <h1 className="font-ruqaa text-2xl sm:text-[34px] font-bold leading-[1.65] text-[#FAF6F8]">
+          <h1 className="font-ruqaa text-2xl sm:text-[34px] font-bold leading-[1.45] sm:leading-[1.65] text-[#FAF6F8]">
             {nowTask.title}
           </h1>
 
@@ -648,12 +648,12 @@ export function NowFocusMonolith({
           ) : null}
 
           {/* Hairline Divider + 2-Min Entry Step */}
-          <div className="pt-5 border-t border-white/[0.07] space-y-2">
+          <div className="pt-3.5 sm:pt-5 border-t border-white/[0.07] space-y-1.5 sm:space-y-2">
             <div className="text-xs font-bold text-[#F47280] flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               <span>خطوة البداية (دقيقتان فقط)</span>
             </div>
-            <p className="text-base sm:text-lg font-medium leading-relaxed text-[#EFE9EC]">
+            <p className="text-[15px] sm:text-lg font-medium leading-snug sm:leading-relaxed text-[#EFE9EC]">
               {nowTask.entryStep}
             </p>
           </div>
@@ -690,7 +690,7 @@ export function NowFocusMonolith({
       ) : null}
 
       {/* Focus Session Controls */}
-      <div className="space-y-4 pt-1">
+      <div className="space-y-3 sm:space-y-4">
         {breatherSeconds !== null ? (
           <div className="rounded-2xl p-4 bg-[#34A876]/12 border border-[#34A876]/30 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-[#5EEAD4]">
@@ -706,7 +706,7 @@ export function NowFocusMonolith({
             </button>
           </div>
         ) : !activeSession ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             {/* Calm Duration Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
               {PRESETS.map((p) => (
@@ -714,7 +714,7 @@ export function NowFocusMonolith({
                   key={p.key}
                   type="button"
                   onClick={() => setSelectedPresetKey(p.key)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium smooth-t ${
+                  className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium smooth-t ${
                     selectedPresetKey === p.key
                       ? 'bg-[#E12D48]/20 text-[#FDA4AF] border border-[#E12D48]/40'
                       : 'bg-white/[0.04] text-[#9E9398] hover:text-[#EFE9EC]'
@@ -824,8 +824,8 @@ export function NowFocusMonolith({
         )}
 
         {/* Quiet 3-Action Rescue Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pt-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               disabled={busyAction === 'stuck'}
@@ -833,7 +833,7 @@ export function NowFocusMonolith({
                 setFrictionOpen((v) => !v);
                 setBreatheSeconds(null);
               }}
-              className={`px-3 py-1.5 rounded-xl smooth-t disabled:opacity-50 ${
+              className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl smooth-t disabled:opacity-50 ${
                 frictionOpen
                   ? 'bg-[#E12D48]/15 text-[#FDA4AF]'
                   : 'text-[#C8BFC3] hover:text-white hover:bg-white/[0.06]'
@@ -845,7 +845,7 @@ export function NowFocusMonolith({
             <button
               type="button"
               onClick={() => setDriftedOpen((v) => !v)}
-              className={`px-3 py-1.5 rounded-xl smooth-t ${
+              className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl smooth-t ${
                 driftedOpen
                   ? 'bg-[#E09F3E]/15 text-[#F4C97A]'
                   : 'text-[#C8BFC3] hover:text-white hover:bg-white/[0.06]'
@@ -860,7 +860,7 @@ export function NowFocusMonolith({
                 setSavePointOpen((v) => !v);
                 if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
               }}
-              className={`px-3 py-1.5 rounded-xl smooth-t flex items-center gap-1 ${
+              className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl smooth-t flex items-center gap-1 ${
                 savePointOpen
                   ? 'bg-[#34A876]/15 text-[#5EEAD4]'
                   : 'text-[#C8BFC3] hover:text-white hover:bg-white/[0.06]'
@@ -874,7 +874,7 @@ export function NowFocusMonolith({
           <button
             type="button"
             onClick={handleClose10Click}
-            className={`px-3.5 py-1.5 rounded-xl font-semibold smooth-t ${
+            className={`px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-xl font-semibold smooth-t ${
               close10Open
                 ? 'bg-[#E12D48]/18 text-[#FDA4AF]'
                 : 'text-[#FDA4AF] hover:bg-[#E12D48]/10'

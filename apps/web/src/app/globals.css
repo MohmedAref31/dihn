@@ -10,6 +10,7 @@ body {
   background: radial-gradient(1100px 520px at 82% -10%, rgba(190, 24, 60, 0.11), transparent 60%), #121012;
   color: #F4EFF1;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 .focus-monolith {
@@ -68,6 +69,15 @@ body {
 
 .toast-in {
   animation: toastIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

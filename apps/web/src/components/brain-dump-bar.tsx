@@ -92,7 +92,7 @@ export function BrainDumpBar({
     <div className="space-y-3">
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl bg-[#1A1619] border border-white/[0.09] focus-within:border-[#E12D48]/60 p-2 flex items-center gap-2 smooth-t"
+        className="rounded-2xl bg-[#1A1619] border border-white/[0.09] focus-within:border-[#E12D48]/60 p-1.5 sm:p-2 flex items-center gap-1.5 sm:gap-2 max-w-full overflow-hidden smooth-t"
       >
         <input
           ref={inputRef}
@@ -105,7 +105,7 @@ export function BrainDumpBar({
             }
           }}
           placeholder="فرّغ ذهنك هنا... اكتب أو سجّل أي فكرة مبعثرة وسأرتبها عنك"
-          className="flex-1 bg-transparent px-3 py-2 text-sm text-[#F4EFF1] outline-none placeholder:text-[#786E73]"
+          className="flex-1 min-w-0 w-full bg-transparent px-2.5 sm:px-3 py-2 text-sm text-[#F4EFF1] outline-none placeholder:text-[#786E73]"
         />
 
         <button
@@ -113,7 +113,7 @@ export function BrainDumpBar({
           disabled={transcribing}
           onClick={() => void toggleVoice()}
           aria-label={recording ? 'إيقاف التسجيل' : 'تسجيل صوتي'}
-          className={`px-3 py-2 rounded-xl text-xs font-medium smooth-t flex items-center gap-1.5 ${
+          className={`shrink-0 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium smooth-t flex items-center gap-1.5 ${
             recording
               ? 'bg-[#E12D48]/25 text-[#FDA4AF] border border-[#E12D48]/50'
               : 'bg-white/[0.04] hover:bg-white/[0.08] text-[#C8BFC3]'
@@ -137,7 +137,7 @@ export function BrainDumpBar({
         <button
           type="submit"
           disabled={isSubmitting || transcribing || !text.trim()}
-          className="crimson-cta disabled:opacity-45 disabled:pointer-events-none px-4 py-2 rounded-xl text-xs font-bold smooth-t flex items-center gap-1.5"
+          className="shrink-0 whitespace-nowrap crimson-cta disabled:opacity-45 disabled:pointer-events-none px-3 sm:px-4 py-2 rounded-xl text-xs font-bold smooth-t flex items-center gap-1.5"
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>{isSubmitting ? 'جاري الفرز...' : 'فرّغ'}</span>
