@@ -52,7 +52,7 @@ export class FocusService {
     const aiResult = await this.aiRouter.completeStructured(
       AiPrompts.refocus(nowTitle, trimmed),
       RefocusSchema,
-      { fallbackInput: { taskTitle: nowTitle } },
+      { workspaceId, fallbackInput: { taskTitle: nowTitle } },
     );
 
     return {

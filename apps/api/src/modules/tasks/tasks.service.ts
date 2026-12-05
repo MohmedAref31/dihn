@@ -318,6 +318,7 @@ export class TasksService {
       AiPrompts.unblock(task.title, task.entryStep),
       UnblockSchema,
       {
+        workspaceId,
         cacheKey: `unblock:${workspaceId}:${task.title}:${task.entryStep}`,
         fallbackInput: { taskTitle: task.title, currentEntryStep: task.entryStep },
       },
@@ -350,6 +351,7 @@ export class TasksService {
       AiPrompts.wrapUp(task.title),
       WrapUpSchema,
       {
+        workspaceId,
         cacheKey: `wrap_up:${workspaceId}:${task.title}`,
         fallbackInput: { taskTitle: task.title },
       },

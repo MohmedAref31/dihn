@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { WorkspaceAiKeyEntity } from '../../database/entities/index';
+import { AiKeysController } from './ai-keys.controller';
+import { AiKeysService } from './ai-keys.service';
 import { AI_PROVIDERS } from './ai-provider.port';
 import { AiRouterService } from './ai-router.service';
 import { DeterministicProvider } from './providers/deterministic.provider';
@@ -8,7 +12,10 @@ import { OllamaProvider } from './providers/ollama.provider';
 import { OpenAiCompatibleProvider } from './providers/openai-compatible.provider';
 
 @Module({
+  imports: [TypeOrmModule.forFeature([WorkspaceAiKeyEntity])],
+  controllers: [AiKeysController],
   providers: [
+    AiKeysService,
     DeterministicProvider,
     GeminiProvider,
     OllamaProvider,
@@ -52,7 +59,7 @@ import { OpenAiCompatibleProvider } from './providers/openai-compatible.provider
     },
     {
       provide: AiRouterService,
-      inject: [AI_PROVIDERS, DeterministicProvider, ConfigService],
+      inject: [AI_PROVIDERS, DeterministicProvider, ConfigService, AiKeysService],
       useFactory: (
         providers: [
           GeminiProvider,
@@ -62,9 +69,10 @@ import { OpenAiCompatibleProvider } from './providers/openai-compatible.provider
         ],
         deterministic: DeterministicProvider,
         config: ConfigService,
-      ) => new AiRouterService(providers, deterministic, config),
+        aiKeysService: AiKeysService,
+      ) => new AiRouterService(providers, deterministic, config, aiKeysService),
     },
   ],
-  exports: [AiRouterService],
+  exports: [AiRouterService, AiKeysService],
 })
 export class AiModule {}

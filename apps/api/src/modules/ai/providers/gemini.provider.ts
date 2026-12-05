@@ -16,17 +16,25 @@ export class GeminiProvider implements AiProviderAdapter {
     return Boolean(this.configService.get<string>('GEMINI_API_KEY')?.trim());
   }
 
-  async generateJson(request: AiStructuredRequest): Promise<string> {
+  async generateJson(
+    request: AiStructuredRequest,
+    apiKeyOverride?: string,
+  ): Promise<string> {
     return this.callGemini({
       systemInstruction: {
         parts: [{ text: `${request.systemPrompt}\nJSON shape:\n${request.jsonSchemaHint}` }],
       },
       contents: [{ role: 'user', parts: [{ text: request.userPrompt }] }],
       temperature: 0.2,
+      apiKeyOverride,
     });
   }
 
-  async transcribeAudioJson(audioBase64: string, mimeType: string): Promise<string> {
+  async transcribeAudioJson(
+    audioBase64: string,
+    mimeType: string,
+    apiKeyOverride?: string,
+  ): Promise<string> {
     return this.callGemini({
       contents: [
         {
@@ -46,6 +54,7 @@ export class GeminiProvider implements AiProviderAdapter {
       ],
       temperature: 0.1,
       timeoutMs: 30000,
+      apiKeyOverride,
     });
   }
 
@@ -54,8 +63,11 @@ export class GeminiProvider implements AiProviderAdapter {
     contents: Array<{ role: string; parts: Array<Record<string, unknown>> }>;
     temperature: number;
     timeoutMs?: number;
+    apiKeyOverride?: string;
   }): Promise<string> {
-    const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
+    const apiKey = (
+      options.apiKeyOverride ?? this.configService.get<string>('GEMINI_API_KEY')
+    )?.trim();
     if (!apiKey) {
       throw new Error('GEMINI_API_KEY is missing');
     }

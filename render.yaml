@@ -14,6 +14,8 @@ services:
         value: "true"
       - key: DATABASE_SSL
         value: "true"
+      - key: ALLOW_SERVER_AI_FALLBACK
+        value: "false"
       - key: AI_PROVIDER_ORDER
         value: gemini,groq,openrouter,deterministic
       - key: GEMINI_MODEL
@@ -26,11 +28,7 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
-      - key: APP_PASSCODE
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GROQ_API_KEY
-        sync: false
-      - key: OPENROUTER_API_KEY
-        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true

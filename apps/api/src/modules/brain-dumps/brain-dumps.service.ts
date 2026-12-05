@@ -38,11 +38,15 @@ export class BrainDumpsService {
   ) {}
 
   async transcribeVoice(
-    _workspaceId: string,
+    workspaceId: string,
     dto: TranscribeVoiceDto,
   ): Promise<{ transcript: string }> {
     const cleanMime = dto.mimeType.split(';')[0]?.trim() || 'audio/webm';
-    const result = await this.aiRouter.transcribeAudio(dto.audioBase64, cleanMime);
+    const result = await this.aiRouter.transcribeAudio(
+      dto.audioBase64,
+      cleanMime,
+      workspaceId,
+    );
     return { transcript: result.data.transcript };
   }
 
@@ -68,6 +72,7 @@ export class BrainDumpsService {
       ),
       BrainDumpTriageSchema,
       {
+        workspaceId,
         fallbackInput: {
           rawText: dto.rawText,
           activeGoalTitles: activeGoals.map((g) => g.title),

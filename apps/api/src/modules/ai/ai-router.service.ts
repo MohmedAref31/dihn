@@ -1,10 +1,12 @@
 import {
+  AiProviderName,
   VoiceTranscriptAiOutput,
   VoiceTranscriptSchema,
 } from '@adhd-sec-brain/shared';
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
+import { AiKeysService } from './ai-keys.service';
 import {
   AI_PROVIDERS,
   AiProviderAdapter,
@@ -32,6 +34,7 @@ export class AiRouterService implements AiRouterPort {
     @Inject(AI_PROVIDERS) private readonly providers: AiProviderAdapter[],
     private readonly deterministic: DeterministicProvider,
     @Optional() private readonly configOrOrder?: ConfigService | string,
+    @Optional() private readonly aiKeysService?: AiKeysService,
   ) {
     const rawOrder =
       typeof configOrOrder === 'string'
@@ -47,7 +50,11 @@ export class AiRouterService implements AiRouterPort {
   async completeStructured<TOutput>(
     request: AiStructuredRequest,
     schema: z.ZodType<TOutput>,
-    options?: { cacheKey?: string; fallbackInput?: DeterministicFallbackInput },
+    options?: {
+      cacheKey?: string;
+      fallbackInput?: unknown;
+      workspaceId?: string;
+    },
   ): Promise<AiRoutedResult<TOutput>> {
     if (options?.cacheKey && this.cache.has(options.cacheKey)) {
       const cached = this.cache.get(options.cacheKey)!;
@@ -59,23 +66,42 @@ export class AiRouterService implements AiRouterPort {
     }
 
     const byName = new Map(this.providers.map((p) => [p.name.toLowerCase(), p]));
+    const userKeys =
+      options?.workspaceId && this.aiKeysService
+        ? await this.aiKeysService.getDecryptedKeys(options.workspaceId)
+        : undefined;
+    const scopeKey = options?.workspaceId ?? 'server';
 
     for (const providerName of this.providerOrder) {
       if (providerName === this.deterministic.name) break;
 
       const adapter = byName.get(providerName);
-      if (!adapter || !adapter.isConfigured()) continue;
-      if (this.isCoolingDown(adapter.name)) continue;
+      if (!adapter) continue;
+
+      const resolvedKey = this.resolveExecutionKey(
+        adapter,
+        userKeys,
+        Boolean(options?.workspaceId),
+      );
+      if (resolvedKey === null) continue;
+
+      const cooldownKey = `${scopeKey}:${adapter.name}`;
+      if (this.isCoolingDown(cooldownKey)) continue;
 
       try {
-        const parsed = await this.invokeWithRepair(adapter, request, schema);
+        const parsed = await this.invokeWithRepair(
+          adapter,
+          request,
+          schema,
+          resolvedKey,
+        );
         if (options?.cacheKey) {
           this.writeCache(options.cacheKey, { data: parsed, providerUsed: adapter.name });
         }
         return { data: parsed, providerUsed: adapter.name, fromCache: false };
       } catch (err) {
         if (err instanceof AiRateLimitError) {
-          this.cooldownUntil.set(adapter.name, Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS);
+          this.cooldownUntil.set(cooldownKey, Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS);
           this.logger.warn(`Rate-limited by ${adapter.name}; cooling down 60s`);
         } else {
           this.logger.warn(
@@ -87,7 +113,7 @@ export class AiRouterService implements AiRouterPort {
 
     const fallbackRaw = this.deterministic.generate(
       request.operation,
-      options?.fallbackInput ?? {},
+      (options?.fallbackInput as DeterministicFallbackInput | undefined) ?? {},
     );
     const parsedFallback = schema.parse(fallbackRaw);
     return {
@@ -100,18 +126,37 @@ export class AiRouterService implements AiRouterPort {
   async transcribeAudio(
     audioBase64: string,
     mimeType: string,
+    workspaceId?: string,
   ): Promise<AiRoutedResult<VoiceTranscriptAiOutput>> {
     const byName = new Map(this.providers.map((p) => [p.name.toLowerCase(), p]));
+    const userKeys =
+      workspaceId && this.aiKeysService
+        ? await this.aiKeysService.getDecryptedKeys(workspaceId)
+        : undefined;
+    const scopeKey = workspaceId ?? 'server';
 
     for (const providerName of this.providerOrder) {
       const adapter = byName.get(providerName);
-      if (!adapter || !adapter.isConfigured() || !adapter.transcribeAudioJson) {
+      if (!adapter || !adapter.transcribeAudioJson) {
         continue;
       }
-      if (this.isCoolingDown(adapter.name)) continue;
+
+      const resolvedKey = this.resolveExecutionKey(
+        adapter,
+        userKeys,
+        Boolean(workspaceId),
+      );
+      if (resolvedKey === null) continue;
+
+      const cooldownKey = `${scopeKey}:${adapter.name}`;
+      if (this.isCoolingDown(cooldownKey)) continue;
 
       try {
-        const raw = await adapter.transcribeAudioJson(audioBase64, mimeType);
+        const raw = await adapter.transcribeAudioJson(
+          audioBase64,
+          mimeType,
+          resolvedKey,
+        );
         const parsed = this.tryParseAndValidate(raw, VoiceTranscriptSchema);
         if (parsed.ok) {
           return { data: parsed.value, providerUsed: adapter.name, fromCache: false };
@@ -119,7 +164,7 @@ export class AiRouterService implements AiRouterPort {
         throw new Error(parsed.reason);
       } catch (err) {
         if (err instanceof AiRateLimitError) {
-          this.cooldownUntil.set(adapter.name, Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS);
+          this.cooldownUntil.set(cooldownKey, Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS);
           this.logger.warn(`Rate-limited by ${adapter.name} during audio transcription`);
         } else {
           this.logger.warn(
@@ -130,7 +175,7 @@ export class AiRouterService implements AiRouterPort {
     }
 
     throw new BadRequestException(
-      'تحويل الصوت يتطلب مزود صوت مفعّل (مثل GEMINI_API_KEY في .env).',
+      'تحويل الصوت يتطلب إضافة مفتاح Gemini في إعدادات مفاتيح الذكاء الاصطناعي.',
     );
   }
 
@@ -138,23 +183,55 @@ export class AiRouterService implements AiRouterPort {
     adapter: AiProviderAdapter,
     request: AiStructuredRequest,
     schema: z.ZodType<TOutput>,
+    apiKeyOverride?: string,
   ): Promise<TOutput> {
-    const firstRaw = await adapter.generateJson(request);
+    const firstRaw = await adapter.generateJson(request, apiKeyOverride);
     const firstTry = this.tryParseAndValidate(firstRaw, schema);
     if (firstTry.ok) {
       return firstTry.value;
     }
 
-    const repairRaw = await adapter.generateJson({
-      ...request,
-      userPrompt: `${request.userPrompt}\n\nPrevious output was invalid JSON/schema (${firstTry.reason}). Return ONLY valid JSON matching the exact schema.`,
-    });
+    const repairRaw = await adapter.generateJson(
+      {
+        ...request,
+        userPrompt: `${request.userPrompt}\n\nPrevious output was invalid JSON/schema (${firstTry.reason}). Return ONLY valid JSON matching the exact schema.`,
+      },
+      apiKeyOverride,
+    );
     const secondTry = this.tryParseAndValidate(repairRaw, schema);
     if (secondTry.ok) {
       return secondTry.value;
     }
 
     throw new Error(`Invalid structured output after repair: ${secondTry.reason}`);
+  }
+
+  /**
+   * Returns:
+   * - `string` (user BYOK key to override adapter config)
+   * - `undefined` (use adapter's default server/env key)
+   * - `null` (skip this adapter)
+   */
+  private resolveExecutionKey(
+    adapter: AiProviderAdapter,
+    userKeys: Partial<Record<AiProviderName, string>> | undefined,
+    hasWorkspaceScope: boolean,
+  ): string | undefined | null {
+    const name = adapter.name.toLowerCase() as AiProviderName;
+    const userKey = userKeys?.[name]?.trim();
+    if (userKey) {
+      return userKey;
+    }
+
+    const allowServerFallback =
+      !hasWorkspaceScope ||
+      (typeof this.configOrOrder !== 'string' &&
+        this.configOrOrder?.get<string>('ALLOW_SERVER_AI_FALLBACK') === 'true');
+    if (!allowServerFallback) {
+      return null;
+    }
+
+    return adapter.isConfigured() ? undefined : null;
   }
 
   private tryParseAndValidate<TOutput>(

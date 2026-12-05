@@ -60,7 +60,7 @@ export class ParkingLotService {
       const unblock = await this.aiRouter.completeStructured(
         AiPrompts.unblock(capture.title, capture.title),
         UnblockSchema,
-        { fallbackInput: { taskTitle: capture.title } },
+        { workspaceId, fallbackInput: { taskTitle: capture.title } },
       );
       entryStep = unblock.data.entryStep;
       estimatedMinutes = unblock.data.estimatedMinutes ?? 5;

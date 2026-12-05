@@ -19,8 +19,12 @@ export interface AiStructuredRequest {
 export interface AiProviderAdapter {
   readonly name: string;
   isConfigured(): boolean;
-  generateJson(request: AiStructuredRequest): Promise<string>;
-  transcribeAudioJson?(audioBase64: string, mimeType: string): Promise<string>;
+  generateJson(request: AiStructuredRequest, apiKeyOverride?: string): Promise<string>;
+  transcribeAudioJson?(
+    audioBase64: string,
+    mimeType: string,
+    apiKeyOverride?: string,
+  ): Promise<string>;
 }
 
 export interface AiRoutedResult<T> {
@@ -33,6 +37,10 @@ export interface AiRouterPort {
   completeStructured<TOutput>(
     request: AiStructuredRequest,
     schema: z.ZodType<TOutput>,
-    options?: { cacheKey?: string; fallbackInput?: unknown },
+    options?: {
+      cacheKey?: string;
+      fallbackInput?: unknown;
+      workspaceId?: string;
+    },
   ): Promise<AiRoutedResult<TOutput>>;
 }

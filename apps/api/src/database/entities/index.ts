@@ -7,3 +7,5 @@ export { ParkedCaptureEntity } from './parked-capture.entity';
 export { SavePointEntity } from './save-point.entity';
 export { FocusSessionEntity } from './focus-session.entity';
 export { GoalRecurringStepEntity } from './goal-recurring-step.entity';
+export { UserEntity } from './user.entity';
+export { WorkspaceAiKeyEntity } from './workspace-ai-key.entity';

@@ -28,7 +28,7 @@ async function bootstrap() {
   app.enableCors({
     origin: allowedOrigins.length > 0 ? allowedOrigins : true,
     credentials: true,
-    allowedHeaders: ['Content-Type', 'x-timezone', 'x-app-passcode'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-timezone'],
   });
 
   app.useGlobalPipes(

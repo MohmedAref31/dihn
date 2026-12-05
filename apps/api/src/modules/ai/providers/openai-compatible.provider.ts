@@ -23,9 +23,13 @@ export class OpenAiCompatibleProvider implements AiProviderAdapter {
     return Boolean(this.getOptions().apiKey.trim());
   }
 
-  async generateJson(request: AiStructuredRequest): Promise<string> {
+  async generateJson(
+    request: AiStructuredRequest,
+    apiKeyOverride?: string,
+  ): Promise<string> {
     const opts = this.getOptions();
-    if (!opts.apiKey.trim()) {
+    const apiKey = (apiKeyOverride ?? opts.apiKey).trim();
+    if (!apiKey) {
       throw new Error(`${opts.name} API key is missing`);
     }
 
@@ -33,7 +37,7 @@ export class OpenAiCompatibleProvider implements AiProviderAdapter {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${opts.apiKey.trim()}`,
+        Authorization: `Bearer ${apiKey}`,
         ...(opts.extraHeaders ?? {}),
       },
       signal: AbortSignal.timeout(15000),

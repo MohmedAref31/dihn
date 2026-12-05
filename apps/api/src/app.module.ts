@@ -5,10 +5,11 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CommonModule } from './common/common.module';
-import { PasscodeGuard } from './common/guards/passcode.guard';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { validateEnv } from './config/env.validation';
 import { buildDataSourceOptions } from './database/data-source';
 import { AiModule } from './modules/ai/ai.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { BrainDumpsModule } from './modules/brain-dumps/brain-dumps.module';
 import { FocusModule } from './modules/focus/focus.module';
 import { GoalsModule } from './modules/goals/goals.module';
@@ -34,6 +35,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     CommonModule,
     AiModule,
+    AuthModule,
     HealthModule,
     GoalsModule,
     TasksModule,
@@ -43,7 +45,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-    { provide: APP_GUARD, useClass: PasscodeGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })
 export class AppModule {}

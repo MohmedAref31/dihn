@@ -165,3 +165,24 @@ export interface FocusStatsDto {
   byGoal: GoalFocusBreakdownDto[];
   recentSessions: FocusSessionDto[];
 }
+
+export type AiProviderName = 'gemini' | 'groq' | 'openrouter';
+
+export interface AuthUserDto {
+  id: string;
+  email: string;
+  name: string;
+  workspaceId: string;
+}
+
+export interface AuthResponseDto {
+  accessToken: string;
+  user: AuthUserDto;
+}
+
+export interface AiKeyStatusDto {
+  provider: AiProviderName;
+  configured: boolean;
+  keyHint: string | null;
+  updatedAt: string | null;
+}

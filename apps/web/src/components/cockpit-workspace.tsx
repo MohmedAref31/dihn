@@ -1,6 +1,9 @@
 'use client';
 
 import {
+  AiKeyStatusDto,
+  AiProviderName,
+  AuthUserDto,
   BrainDumpResultDto,
   BrainDumpSource,
   CockpitBoardDto,
@@ -13,13 +16,16 @@ import {
   TaskBucket,
   TaskDto,
 } from '@adhd-sec-brain/shared';
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { LogOut, Settings } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
-  clearStoredPasscode,
+  clearStoredAuthToken,
   dihnApi,
-  setStoredPasscode,
+  getStoredAuthToken,
 } from '../lib/api-client';
+import { AiSettingsModal } from './ai-settings-modal';
 import { BrainDumpBar } from './brain-dump-bar';
 import { NowFocusMonolith } from './now-focus-monolith';
 import { RailTab, SafetyRail } from './safety-rail';
@@ -35,41 +41,44 @@ interface ToastState {
 }
 
 export function CockpitWorkspace() {
+  const router = useRouter();
   const [board, setBoard] = useState<CockpitBoardDto | null>(null);
   const [focusStats, setFocusStats] = useState<FocusStatsDto | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUserDto | null>(null);
+  const [aiKeys, setAiKeys] = useState<AiKeyStatusDto[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittingDump, setSubmittingDump] = useState(false);
   const [lastTriage, setLastTriage] = useState<BrainDumpResultDto | null>(null);
   const [activeTab, setActiveTab] = useState<RailTab>('today');
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [locked, setLocked] = useState(false);
-  const [passcodeInput, setPasscodeInput] = useState('');
-  const [passcodeError, setPasscodeError] = useState<string | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
   const [slowLoad, setSlowLoad] = useState(false);
   const lastSyncRef = useRef<number>(0);
 
-  const refreshBoard = useCallback(async (opts?: { isUnlockAttempt?: boolean }) => {
+  const refreshBoard = useCallback(async () => {
+    if (!getStoredAuthToken()) {
+      router.replace('/login');
+      return;
+    }
+
     try {
-      const [nextBoard, nextStats] = await Promise.all([
+      const [nextBoard, nextStats, nextUser, nextKeys] = await Promise.all([
         dihnApi.getBoard(),
         dihnApi.getFocusStats(),
+        dihnApi.getMe(),
+        dihnApi.getAiKeys(),
       ]);
       setBoard(nextBoard);
       setFocusStats(nextStats);
+      setCurrentUser(nextUser);
+      setAiKeys(nextKeys);
       setErrorMsg(null);
-      setLocked(false);
-      setPasscodeError(null);
       lastSyncRef.current = Date.now();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        clearStoredPasscode();
-        setLocked(true);
-        setErrorMsg(null);
-        if (opts?.isUnlockAttempt) {
-          setPasscodeError('رمز الدخول غير صحيح.');
-        }
+        clearStoredAuthToken();
+        router.replace('/login');
         return;
       }
       setErrorMsg(
@@ -78,24 +87,24 @@ export function CockpitWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     void refreshBoard();
   }, [refreshBoard]);
 
   useEffect(() => {
-    if (!loading || board || locked) {
+    if (!loading || board) {
       setSlowLoad(false);
       return;
     }
     const id = setTimeout(() => setSlowLoad(true), 3500);
     return () => clearTimeout(id);
-  }, [loading, board, locked]);
+  }, [loading, board]);
 
   useEffect(() => {
     const syncIfNeeded = () => {
-      if (locked) return;
+      if (!getStoredAuthToken()) return;
       if (document.visibilityState && document.visibilityState !== 'visible') return;
       if (Date.now() - lastSyncRef.current > 15_000) {
         void refreshBoard();
@@ -107,20 +116,11 @@ export function CockpitWorkspace() {
       document.removeEventListener('visibilitychange', syncIfNeeded);
       window.removeEventListener('focus', syncIfNeeded);
     };
-  }, [locked, refreshBoard]);
+  }, [refreshBoard]);
 
-  const handleUnlock = async (e: FormEvent) => {
-    e.preventDefault();
-    const code = passcodeInput.trim();
-    if (!code) return;
-    setUnlocking(true);
-    setPasscodeError(null);
-    setStoredPasscode(code);
-    try {
-      await refreshBoard({ isUnlockAttempt: true });
-    } finally {
-      setUnlocking(false);
-    }
+  const handleLogout = () => {
+    clearStoredAuthToken();
+    router.replace('/login');
   };
 
   const showToast = useCallback(
@@ -510,6 +510,20 @@ export function CockpitWorkspace() {
     showToast('تم حذف الخطوة المتكررة.');
   };
 
+  const handleSaveAiKey = async (provider: AiProviderName, apiKey: string) => {
+    await dihnApi.saveAiKey(provider, apiKey);
+    const updated = await dihnApi.getAiKeys();
+    setAiKeys(updated);
+    showToast('تم حفظ المفتاح وتشفيره بأمان لحسابك.');
+  };
+
+  const handleDeleteAiKey = async (provider: AiProviderName) => {
+    await dihnApi.deleteAiKey(provider);
+    const updated = await dihnApi.getAiKeys();
+    setAiKeys(updated);
+    showToast('تم حذف المفتاح.');
+  };
+
   const upcomingForNow =
     board?.nowTask && board.upcomingCheckpoints
       ? board.upcomingCheckpoints.find(
@@ -519,60 +533,50 @@ export function CockpitWorkspace() {
 
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
-
-  if (locked) {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-4">
-        <form
-          onSubmit={handleUnlock}
-          className="w-full max-w-sm rounded-3xl bg-[#1A1518] border border-white/10 p-6 sm:p-7 space-y-5 shadow-2xl text-center"
-        >
-          <div className="space-y-1.5">
-            <h1 className="font-ruqaa text-3xl text-[#FAF6F8]">ذِهن</h1>
-            <p className="text-xs text-[#A79CA1]">
-              مساحة محمية — أدخل رمز الدخول للمتابعة.
-            </p>
-          </div>
-          <div className="space-y-2 text-start">
-            <input
-              autoFocus
-              type="password"
-              value={passcodeInput}
-              onChange={(e) => setPasscodeInput(e.target.value)}
-              placeholder="رمز الدخول"
-              className="w-full bg-[#121012] border border-white/15 focus:border-[#E12D48]/60 rounded-xl px-3.5 py-2.5 text-sm text-[#FAF6F8] outline-none placeholder:text-[#6E656A]"
-            />
-            {passcodeError ? (
-              <p className="text-xs text-[#FDA4AF]">{passcodeError}</p>
-            ) : null}
-          </div>
-          <button
-            type="submit"
-            disabled={unlocking || !passcodeInput.trim()}
-            className="w-full py-2.5 rounded-xl bg-[#E12D48] hover:bg-[#C8233C] disabled:opacity-50 text-white text-sm font-bold smooth-t"
-          >
-            {unlocking ? 'جاري التحقق...' : 'دخول'}
-          </button>
-        </form>
-      </div>
-    );
-  }
+  const hasAnyAiKey = aiKeys.some((k) => k.configured);
 
   return (
     <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
       <div className="max-w-5xl mx-auto space-y-7">
         {/* Top Identity + Brain Dump Capture */}
         <header className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-baseline gap-3">
               <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[#FAF6F8]">
                 ذِهن
               </span>
               <span className="text-xs text-[#9E9398]">مساعدك التنفيذي الخارجي</span>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-[#8E8388]">
-              <span className="hidden sm:inline">اختصار سريع</span>
-              <kbd className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8E8388]">
+              {currentUser ? (
+                <span className="hidden sm:inline text-[#C8BFC3] px-2">
+                  أهلاً، {currentUser.name}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#D8CFD3] smooth-t"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>مفاتيح AI</span>
+                {aiKeys.length > 0 && !hasAnyAiKey ? (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-[#E09F3E]"
+                    title="أضف مفتاح AI مجاني لتحسين الترتيب"
+                  />
+                ) : null}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="تسجيل الخروج"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#E12D48]/15 hover:text-[#FDA4AF] border border-white/[0.08] text-[#B8AEB3] smooth-t"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>خروج</span>
+              </button>
+              <kbd className="hidden md:inline px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono">
                 Ctrl+K
               </kbd>
             </div>
@@ -682,6 +686,14 @@ export function CockpitWorkspace() {
           </div>
         )}
       </div>
+
+      <AiSettingsModal
+        open={settingsOpen}
+        keys={aiKeys}
+        onClose={() => setSettingsOpen(false)}
+        onSaveKey={handleSaveAiKey}
+        onDeleteKey={handleDeleteAiKey}
+      />
 
       {/* Non-Shaming Toast with Undo */}
       {toast ? (

@@ -1,4 +1,8 @@
 import {
+  AiKeyStatusDto,
+  AiProviderName,
+  AuthResponseDto,
+  AuthUserDto,
   BrainDumpResultDto,
   BrainDumpSource,
   CockpitBoardDto,
@@ -22,7 +26,7 @@ import {
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
 
-const PASSCODE_STORAGE_KEY = 'dihn_app_passcode';
+const AUTH_TOKEN_STORAGE_KEY = 'dihn_auth_token';
 
 export class ApiError extends Error {
   constructor(
@@ -33,28 +37,28 @@ export class ApiError extends Error {
   }
 }
 
-export function getStoredPasscode(): string {
+export function getStoredAuthToken(): string {
   if (typeof window === 'undefined') return '';
   try {
-    return window.localStorage.getItem(PASSCODE_STORAGE_KEY) ?? '';
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ?? '';
   } catch {
     return '';
   }
 }
 
-export function setStoredPasscode(code: string): void {
+export function setStoredAuthToken(token: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(PASSCODE_STORAGE_KEY, code.trim());
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim());
   } catch {
     // ignore storage failures (private mode / blocked storage)
   }
 }
 
-export function clearStoredPasscode(): void {
+export function clearStoredAuthToken(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(PASSCODE_STORAGE_KEY);
+    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -69,13 +73,13 @@ function getBrowserTimeZone(): string {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const passcode = getStoredPasscode();
+  const token = getStoredAuthToken();
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
       'x-timezone': getBrowserTimeZone(),
-      ...(passcode ? { 'x-app-passcode': passcode } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
     cache: 'no-store',
@@ -320,6 +324,45 @@ export const dihnApi = {
 
   deleteRecurringStep(goalId: string, stepId: string): Promise<{ deleted: true }> {
     return apiFetch<{ deleted: true }>(`/goals/${goalId}/recurring-steps/${stepId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  register(payload: {
+    name: string;
+    email: string;
+    password: string;
+  }): Promise<AuthResponseDto> {
+    return apiFetch<AuthResponseDto>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  login(payload: { email: string; password: string }): Promise<AuthResponseDto> {
+    return apiFetch<AuthResponseDto>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getMe(): Promise<AuthUserDto> {
+    return apiFetch<AuthUserDto>('/auth/me');
+  },
+
+  getAiKeys(): Promise<AiKeyStatusDto[]> {
+    return apiFetch<AiKeyStatusDto[]>('/settings/ai-keys');
+  },
+
+  saveAiKey(provider: AiProviderName, apiKey: string): Promise<AiKeyStatusDto> {
+    return apiFetch<AiKeyStatusDto>(`/settings/ai-keys/${provider}`, {
+      method: 'PUT',
+      body: JSON.stringify({ apiKey }),
+    });
+  },
+
+  deleteAiKey(provider: AiProviderName): Promise<{ deleted: true }> {
+    return apiFetch<{ deleted: true }>(`/settings/ai-keys/${provider}`, {
       method: 'DELETE',
     });
   },

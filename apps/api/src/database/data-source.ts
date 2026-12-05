@@ -10,12 +10,15 @@ import {
   SavePointEntity,
   TaskEntity,
   TaskMicroStepEntity,
+  UserEntity,
+  WorkspaceAiKeyEntity,
   WorkspaceEntity,
 } from './entities/index';
 import { InitialSchema1700000000001 } from './migrations/1700000000001-InitialSchema';
 import { AddWorkspaceIdToMicroSteps1700000000002 } from './migrations/1700000000002-AddWorkspaceIdToMicroSteps';
 import { AddFocusSessions1700000000003 } from './migrations/1700000000003-AddFocusSessions';
 import { AddGoalRecurringSteps1700000000004 } from './migrations/1700000000004-AddGoalRecurringSteps';
+import { AddUsersAndAiKeys1700000000005 } from './migrations/1700000000005-AddUsersAndAiKeys';
 
 function loadRootEnv(): void {
   const candidates = [
@@ -53,6 +56,8 @@ export const DATABASE_ENTITIES = [
   ParkedCaptureEntity,
   SavePointEntity,
   FocusSessionEntity,
+  UserEntity,
+  WorkspaceAiKeyEntity,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -60,6 +65,7 @@ export const DATABASE_MIGRATIONS = [
   AddWorkspaceIdToMicroSteps1700000000002,
   AddFocusSessions1700000000003,
   AddGoalRecurringSteps1700000000004,
+  AddUsersAndAiKeys1700000000005,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {

@@ -145,6 +145,7 @@ export class GoalsService {
       ),
       GoalNextStepSchema,
       {
+        workspaceId,
         fallbackInput: {
           goalTitle: goal.title,
           horizon: goal.horizon,
@@ -196,6 +197,7 @@ export class GoalsService {
         AiPrompts.unblock(dto.title.trim(), dto.title.trim()),
         UnblockSchema,
         {
+          workspaceId,
           cacheKey: `unblock:${workspaceId}:${dto.title.trim()}:recurring`,
           fallbackInput: { taskTitle: dto.title.trim() },
         },

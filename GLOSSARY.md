@@ -6,6 +6,10 @@ An external executive-function system for Arabic-first users that turns unstruct
 
 ### Core Workspace & Capture
 
+**User**:
+An authenticated person who owns a dedicated **Workspace** and optional encrypted AI provider keys.
+_Avoid_: Account, Tenant, Profile
+
 **Workspace**:
 The boundary that owns a user's **Brain Dumps**, **Tasks**, **Parked Captures**, and **Save Points**.
 _Avoid_: Tenant, Account, Organization, Profile
