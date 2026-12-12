@@ -9,8 +9,8 @@ export interface ExtensionConfig {
 
 const DEFAULT_CONFIG: ExtensionConfig = {
   accessToken: '',
-  apiUrl: 'http://localhost:3001',
-  webAppUrl: 'http://localhost:3000',
+  apiUrl: 'https://dihn-api.vercel.app',
+  webAppUrl: 'https://dihn-navy.vercel.app',
   cachedTheme: SensoryTheme.OBSIDIAN,
 };
 
