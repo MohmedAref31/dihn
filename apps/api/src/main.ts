@@ -5,10 +5,11 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { isAllowedCorsOrigin } from './common/utils/cors.util';
 
-async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  const logger = new Logger('Bootstrap');
+export async function configureApp(
+  app: NestExpressApplication,
+): Promise<ConfigService> {
   const config = app.get(ConfigService);
 
   app.set('trust proxy', 1);
@@ -25,8 +26,20 @@ async function bootstrap() {
     }
   }
 
+  const allowedExtensionIds = (config.get<string>('EXTENSION_IDS') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    origin: (origin, callback) => {
+      const ok = isAllowedCorsOrigin(origin, {
+        allowedOrigins,
+        allowedExtensionIds,
+        allowAllWhenEmpty: allowedOrigins.length === 0,
+      });
+      callback(null, ok);
+    },
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'x-timezone'],
   });
@@ -41,9 +54,17 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();
 
+  return config;
+}
+
+async function bootstrap() {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const logger = new Logger('Bootstrap');
+  const config = await configureApp(app);
+
   const port = config.get<number>('PORT') ?? 3001;
-  await app.listen(port, '0.0.0.0');
-  logger.log(`Dihn API running on http://0.0.0.0:${port}`);
+  await app.listen(port);
+  logger.log(`Dihn API running on port ${port}`);
 }
 
 void bootstrap();

@@ -47,17 +47,17 @@ export default function RegisterPage() {
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl bg-[#1A1518] border border-white/10 p-6 sm:p-8 space-y-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-3xl surface-panel p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="text-center space-y-2">
-          <h1 className="font-ruqaa text-4xl font-bold text-[#FAF6F8]">ذِهن</h1>
-          <p className="text-xs text-[#A79CA1] leading-relaxed">
+          <h1 className="font-ruqaa text-4xl font-bold text-[var(--text-primary)]">ذِهن</h1>
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed">
             أنشئ مساحتك الخاصة لترتيب أفكارك ومهامك بدون إرهاق.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs text-[#C8BFC3]">الاسم</label>
+            <label className="block text-xs text-[var(--text-secondary)]">الاسم</label>
             <input
               autoFocus
               type="text"
@@ -65,12 +65,12 @@ export default function RegisterPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="مثال: محمد"
-              className="w-full bg-[#121012] border border-white/12 focus:border-[#E12D48]/60 rounded-xl px-3.5 py-2.5 text-sm text-[#FAF6F8] outline-none placeholder:text-[#6E656A]"
+              className="w-full surface-input rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs text-[#C8BFC3]">البريد الإلكتروني</label>
+            <label className="block text-xs text-[var(--text-secondary)]">البريد الإلكتروني</label>
             <input
               type="email"
               required
@@ -78,12 +78,12 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
-              className="w-full bg-[#121012] border border-white/12 focus:border-[#E12D48]/60 rounded-xl px-3.5 py-2.5 text-sm text-[#FAF6F8] outline-none placeholder:text-[#6E656A]"
+              className="w-full surface-input rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs text-[#C8BFC3]">
+            <label className="block text-xs text-[var(--text-secondary)]">
               كلمة المرور (٨ أحرف على الأقل)
             </label>
             <input
@@ -93,12 +93,19 @@ export default function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full bg-[#121012] border border-white/12 focus:border-[#E12D48]/60 rounded-xl px-3.5 py-2.5 text-sm text-[#FAF6F8] outline-none placeholder:text-[#6E656A]"
+              className="w-full surface-input rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
 
           {errorMsg ? (
-            <div className="rounded-xl bg-[#E12D48]/12 border border-[#E12D48]/30 px-3 py-2 text-xs text-[#FDA4AF]">
+            <div
+              className="rounded-xl border px-3 py-2 text-xs"
+              style={{
+                background: 'var(--accent-soft)',
+                borderColor: 'var(--accent-border)',
+                color: 'var(--accent-text)',
+              }}
+            >
               {errorMsg}
             </div>
           ) : null}
@@ -108,15 +115,15 @@ export default function RegisterPage() {
             disabled={
               submitting || !name.trim() || !email.trim() || password.length < 8
             }
-            className="w-full py-2.5 rounded-xl bg-[#E12D48] hover:bg-[#C8233C] disabled:opacity-50 text-white text-sm font-bold smooth-t"
+            className="w-full py-2.5 rounded-xl cta-primary disabled:opacity-50 text-sm font-bold smooth-t"
           >
             {submitting ? 'جاري إنشاء المساحة...' : 'إنشاء حساب'}
           </button>
         </form>
 
-        <div className="pt-3 border-t border-white/[0.07] text-center text-xs text-[#9E9398]">
+        <div className="pt-3 border-t border-[var(--border-subtle)] text-center text-xs text-[var(--text-muted)]">
           لديك حساب بالفعل؟{' '}
-          <Link href="/login" className="text-[#FDA4AF] hover:underline font-semibold">
+          <Link href="/login" className="hover:underline font-semibold" style={{ color: 'var(--accent-text)' }}>
             سجّل الدخول
           </Link>
         </div>

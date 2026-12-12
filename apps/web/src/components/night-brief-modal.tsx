@@ -143,23 +143,26 @@ export function NightBriefModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-3xl bg-[#1A1518] border border-white/12 p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 backdrop-blur-sm flex items-center justify-center p-4"
+      style={{ background: 'var(--modal-backdrop)' }}
+    >
+      <div className="w-full max-w-lg rounded-3xl surface-panel p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#FAF6F8] flex items-center gap-2">
-              <Moon className="w-4 h-4 text-[#5EEAD4]" />
+            <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Moon className="w-4 h-4" style={{ color: 'var(--win-text)' }} />
               <span>إغلاق المساء — تهيئة غدٍ بهدوء</span>
             </h2>
-            <p className="text-xs text-[#9E9398] leading-relaxed">
-              اختر أول حركة لليوم الجديد (تُفعَّل تلقائياً بعد ٤:٠٠ صباحاً بدون إزعاج لمهمتك الآن).
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              اختر أول حركة لليوم الجديد (تُفعَّل تلقائياً بعد الفجر بدون إزعاج لمهمتك الآن).
             </p>
           </div>
           <button
             type="button"
             aria-label="إغلاق"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#9E9398] hover:text-white hover:bg-white/[0.06]"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -168,7 +171,7 @@ export function NightBriefModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           {candidateTasks.length > 0 ? (
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#D8CFD3]">
+              <div className="text-xs font-semibold text-[var(--text-secondary)]">
                 أو اختر من مهامك الحالية:
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -182,11 +185,13 @@ export function NightBriefModal({
                         setSelectedTaskId(active ? null : task.id);
                         if (!active) setCustomTitle('');
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs smooth-t text-start max-w-full truncate ${
-                        active
-                          ? 'bg-[#34A876]/20 text-[#5EEAD4] border border-[#34A876]/45 font-semibold'
-                          : 'bg-white/[0.04] hover:bg-white/[0.08] text-[#D8CFD3] border border-white/[0.06]'
-                      }`}
+                      className="px-3 py-1.5 rounded-xl text-xs smooth-t text-start max-w-full truncate border"
+                      style={{
+                        background: active ? 'var(--win-soft)' : 'var(--bg-card)',
+                        borderColor: active ? 'var(--win-border)' : 'var(--border-subtle)',
+                        color: active ? 'var(--win-text)' : 'var(--text-secondary)',
+                        fontWeight: active ? 600 : 400,
+                      }}
                     >
                       {task.title}
                     </button>
@@ -197,7 +202,7 @@ export function NightBriefModal({
           ) : null}
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#D8CFD3]">
+            <label className="block text-xs font-semibold text-[var(--text-secondary)]">
               أو اكتب أو سجّل صوتياً أول خطوة لغدٍ:
             </label>
             <div className="flex items-center gap-2">
@@ -213,22 +218,23 @@ export function NightBriefModal({
                   }
                 }}
                 placeholder="مثال: مراجعة مسودة التقرير لمدة دقيقتين..."
-                className="flex-1 bg-[#121012] border border-white/10 focus:border-[#5EEAD4]/60 rounded-xl px-3.5 py-2.5 text-sm text-[#FAF6F8] outline-none placeholder:text-[#6E656A]"
+                className="flex-1 surface-input rounded-xl px-3.5 py-2.5 text-sm outline-none"
               />
               <button
                 type="button"
                 disabled={transcribing}
                 onClick={() => void toggleVoice()}
                 aria-label={recording ? 'إيقاف التسجيل' : 'تسجيل صوتي'}
-                className={`px-3 py-2.5 rounded-xl text-xs font-medium smooth-t flex items-center gap-1.5 shrink-0 ${
-                  recording
-                    ? 'bg-[#E12D48]/25 text-[#FDA4AF] border border-[#E12D48]/50'
-                    : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#C8BFC3]'
-                } disabled:opacity-50`}
+                className="px-3 py-2.5 rounded-xl text-xs font-medium smooth-t flex items-center gap-1.5 shrink-0 border disabled:opacity-50"
+                style={{
+                  background: recording ? 'var(--accent-soft)' : 'var(--bg-card)',
+                  borderColor: recording ? 'var(--accent-border)' : 'var(--border-subtle)',
+                  color: recording ? 'var(--accent-text)' : 'var(--text-secondary)',
+                }}
               >
                 {recording ? (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-[#E12D48] animate-pulse" />
+                    <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: 'var(--accent)' }} />
                     <Square className="w-3 h-3 fill-current" />
                     <span className="tabular-nums">
                       {formatRecordSeconds(recordSeconds)}
@@ -245,13 +251,20 @@ export function NightBriefModal({
               </button>
             </div>
             {voiceError ? (
-              <div className="rounded-xl bg-[#E09F3E]/10 border border-[#E09F3E]/30 px-3 py-2 flex items-center justify-between gap-2 text-xs text-[#F4C97A]">
+              <div
+                className="rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                style={{
+                  background: 'var(--amber-soft)',
+                  borderColor: 'var(--amber-border)',
+                  color: 'var(--amber-text)',
+                }}
+              >
                 <span>{voiceError}</span>
                 <button
                   type="button"
                   onClick={clearVoiceError}
                   aria-label="إغلاق تنبيه الصوت"
-                  className="text-[#F4C97A]/80 hover:text-white"
+                  className="opacity-80 hover:opacity-100"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -271,14 +284,15 @@ export function NightBriefModal({
                     key={opt.value}
                     type="button"
                     onClick={() => setMorningEnergy(opt.value)}
-                    className={`rounded-2xl p-3 text-start border smooth-t space-y-1 ${
-                      active
-                        ? 'bg-[#E12D48]/15 border-[#E12D48]/45 text-[#FAF6F8]'
-                        : 'bg-white/[0.03] border-white/[0.07] text-[#C8BFC3] hover:bg-white/[0.06]'
-                    }`}
+                    className="rounded-2xl p-3 text-start border smooth-t space-y-1"
+                    style={{
+                      background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                      borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    }}
                   >
                     <div className="text-xs font-bold">{opt.label}</div>
-                    <div className="text-[10px] text-[#9E9398] leading-snug">
+                    <div className="text-[10px] text-[var(--text-muted)] leading-snug">
                       {opt.hint}
                     </div>
                   </button>
@@ -288,7 +302,14 @@ export function NightBriefModal({
           </div>
 
           {errorMsg ? (
-            <div className="rounded-xl bg-[#E12D48]/12 border border-[#E12D48]/30 px-3 py-2 text-xs text-[#FDA4AF]">
+            <div
+              className="rounded-xl border px-3 py-2 text-xs"
+              style={{
+                background: 'var(--accent-soft)',
+                borderColor: 'var(--accent-border)',
+                color: 'var(--accent-text)',
+              }}
+            >
               {errorMsg}
             </div>
           ) : null}
@@ -299,7 +320,8 @@ export function NightBriefModal({
                 type="button"
                 disabled={busy}
                 onClick={handleClear}
-                className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-[#E12D48]/20 text-xs text-[#FDA4AF] disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl surface-card text-xs disabled:opacity-50"
+                style={{ color: 'var(--accent-text)' }}
               >
                 إلغاء المساء
               </button>
@@ -311,14 +333,15 @@ export function NightBriefModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs text-[#D8CFD3]"
+                className="px-3.5 py-2 rounded-xl surface-card text-xs text-[var(--text-secondary)]"
               >
                 إغلاق
               </button>
               <button
                 type="submit"
                 disabled={busy || transcribing || !canSave}
-                className="px-4 py-2 rounded-xl bg-[#34A876] hover:bg-[#3EBC86] text-[#0B1912] text-xs font-bold disabled:opacity-45"
+                className="px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-45"
+                style={{ background: 'var(--win)', color: 'var(--win-on)' }}
               >
                 {busy ? 'جاري الحفظ...' : 'حفظ لغدٍ'}
               </button>

@@ -1,8 +1,11 @@
 import {
   BrainDumpTriageAiOutput,
+  CoachingTone,
   GoalHorizon,
   GoalNextStepAiOutput,
+  MemoryNoteKind,
   RefocusAiOutput,
+  TaskEnergyCost,
   UnblockAiOutput,
   WrapUpAiOutput,
 } from '@adhd-sec-brain/shared';
@@ -16,6 +19,7 @@ export interface DeterministicFallbackInput {
   currentEntryStep?: string;
   goalTitle?: string;
   horizon?: GoalHorizon;
+  coachingTone?: CoachingTone;
 }
 
 @Injectable()
@@ -31,9 +35,14 @@ export class DeterministicProvider {
     | WrapUpAiOutput
     | RefocusAiOutput
     | GoalNextStepAiOutput {
+    const tone = input.coachingTone ?? CoachingTone.WARM;
     switch (operation) {
       case 'triage':
-        return this.triageDump(input.rawText ?? '', input.activeGoalTitles ?? []);
+        return this.triageDump(
+          input.rawText ?? '',
+          input.activeGoalTitles ?? [],
+          tone,
+        );
       case 'unblock':
         return this.unblockTask(
           input.taskTitle ?? 'المهمة الحالية',
@@ -42,15 +51,21 @@ export class DeterministicProvider {
       case 'wrap_up':
         return this.wrapUpTask(input.taskTitle ?? 'المهمة الحالية');
       case 'refocus':
-        return this.refocus(input.taskTitle ?? 'المهمة الحالية');
+        return this.refocus(input.taskTitle ?? 'المهمة الحالية', tone);
       case 'goal_next_step':
         return this.goalNextStep(input.goalTitle ?? 'الهدف الحالي');
+      default:
+        return this.unblockTask(input.taskTitle ?? 'المهمة الحالية');
     }
   }
 
-  private triageDump(rawText: string, activeGoalTitles: string[]): BrainDumpTriageAiOutput {
+  private triageDump(
+    rawText: string,
+    activeGoalTitles: string[],
+    tone: CoachingTone,
+  ): BrainDumpTriageAiOutput {
     const clauses = rawText
-      .split(/[\n،,;؛]+|\s+(?:و|ثم)\s+(?=(?:لازم|أ|ا|فكرة|ملاحظة|هدفي|عايز|اريد|need|todo|idea))/gi)
+      .split(/[\n،,;؛]+|\s+(?:و|ثم)\s+(?=(?:لازم|أ|ا|فكرة|ملاحظة|مذكرة|هدفي|عايز|اريد|need|todo|idea|note))/gi)
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
 
@@ -60,7 +75,7 @@ export class DeterministicProvider {
 
     for (const rawClause of clauses) {
       const clause = rawClause
-        .replace(/^و(?=(?:فكرة|ملاحظة|هدفي|هدف|لازم|محتاج|عايز|عاوز|أريد))/, '')
+        .replace(/^و(?=(?:فكرة|ملاحظة|مذكرة|هدفي|هدف|لازم|محتاج|عايز|عاوز|أريد))/, '')
         .trim();
       if (this.isGoalClause(clause)) {
         const cleanTitle = clause
@@ -76,10 +91,24 @@ export class DeterministicProvider {
       }
 
       if (this.isIdeaOrTangent(clause)) {
+        const isExplicitNote = /^(?:ملاحظة|مذكرة|note:)/i.test(clause);
+        const hasUrl = /https?:\/\/\S+/i.test(clause);
         const cleanIdea = clause
-          .replace(/^(?:فكرة|ملاحظة|تذكير جانبي|idea:|note:)\s*:?\s*/i, '')
+          .replace(/^(?:فكرة|ملاحظة|مذكرة|تذكير جانبي|idea:|note:)\s*:?\s*/i, '')
           .trim();
-        parkedCaptures.push({ title: (cleanIdea || clause).slice(0, 200) });
+        const noteTitle = (cleanIdea || clause).slice(0, 200);
+        const matchedGoal = this.matchGoalTitle(noteTitle, activeGoalTitles);
+        parkedCaptures.push({
+          title: noteTitle,
+          body: cleanIdea.length > 140 ? cleanIdea.slice(0, 2000) : null,
+          kind: hasUrl
+            ? MemoryNoteKind.LINK
+            : isExplicitNote
+              ? MemoryNoteKind.NOTE
+              : MemoryNoteKind.IDEA,
+          tags: this.extractSimpleTags(noteTitle),
+          matchedGoalTitle: matchedGoal,
+        });
         continue;
       }
 
@@ -90,12 +119,14 @@ export class DeterministicProvider {
         clause,
       );
       const matchedGoal = this.matchGoalTitle(cleanTask, activeGoalTitles);
+      const energyCost = this.inferEnergyCost(cleanTask);
 
       tasks.push({
         title: (cleanTask || clause).slice(0, 200),
         suggestedBucket: isUrgent ? 'TODAY' : 'LATER',
         entryStep: `افتح ما يخص "${(cleanTask || clause).slice(0, 70)}" ونفّذ أصغر خطوة لمدة دقيقتين فقط`,
-        estimatedMinutes: 5,
+        estimatedMinutes: energyCost === TaskEnergyCost.LOW ? 5 : energyCost === TaskEnergyCost.HIGH ? 25 : 10,
+        energyCost,
         dueAt: null,
         matchedGoalTitle: matchedGoal,
       });
@@ -103,18 +134,27 @@ export class DeterministicProvider {
 
     if (tasks.length === 0 && parkedCaptures.length === 0 && newGoals.length === 0) {
       const clean = rawText.trim().slice(0, 200) || 'مهمة جديدة';
+      const energyCost = this.inferEnergyCost(clean);
       tasks.push({
         title: clean,
         suggestedBucket: 'TODAY',
         entryStep: `ابدأ بأبسط جزء في "${clean.slice(0, 70)}" لمدة دقيقتين فقط`,
         estimatedMinutes: 5,
+        energyCost,
         dueAt: null,
         matchedGoalTitle: null,
       });
     }
 
+    const summary =
+      tone === CoachingTone.DIRECT
+        ? `تم الفرز فوراً: ${tasks.length} مهام، ${parkedCaptures.length} في الذاكرة، ${newGoals.length} أهداف.`
+        : tone === CoachingTone.CALM
+          ? `فرز محلي: ${tasks.length} مهام • ${parkedCaptures.length} مذكرات • ${newGoals.length} أهداف.`
+          : `فرّغت عقلك بهدوء: ${tasks.length} مهام، ${parkedCaptures.length} في خزنة الذاكرة، ${newGoals.length} أهداف.`;
+
     return {
-      summary: `تم الفرز محلياً: ${tasks.length} مهام، ${parkedCaptures.length} أفكار، ${newGoals.length} أهداف.`,
+      summary,
       tasks: tasks.slice(0, 12),
       parkedCaptures: parkedCaptures.slice(0, 12),
       newGoals: newGoals.slice(0, 5),
@@ -163,14 +203,25 @@ export class DeterministicProvider {
     };
   }
 
-  private refocus(taskTitle: string): RefocusAiOutput {
+  private refocus(taskTitle: string, tone: CoachingTone): RefocusAiOutput {
+    const shortTitle = taskTitle.slice(0, 90);
     if (this.isMostlyLatin(taskTitle)) {
       return {
-        refocusMessage: `Distraction parked safely. Take a breath and return gently to: ${taskTitle.slice(0, 90)}`,
+        refocusMessage: `Distraction parked safely. Take a breath and return gently to: ${shortTitle}`,
+      };
+    }
+    if (tone === CoachingTone.DIRECT) {
+      return {
+        refocusMessage: `ركنا التشتّت جانباً — لنعد مباشرة إلى دقيقتين في: ${shortTitle}`,
+      };
+    }
+    if (tone === CoachingTone.CALM) {
+      return {
+        refocusMessage: `حُفظ التشتّت في الذاكرة. خطوتك الحالية: ${shortTitle}`,
       };
     }
     return {
-      refocusMessage: `حفظنا التشتّت بهدوء. خذ نفساً قصيراً وارجع لخطوتك الحالية في: ${taskTitle.slice(0, 90)}`,
+      refocusMessage: `حفظنا التشتّت بهدوء. خذ نفساً قصيراً وارجع لخطوتك الحالية في: ${shortTitle}`,
     };
   }
 
@@ -181,13 +232,46 @@ export class DeterministicProvider {
         title: `10-minute focus session on: ${shortGoal}`,
         entryStep: `Open "${shortGoal}" materials and finish just the first paragraph or 2-minute drill`,
         estimatedMinutes: 10,
+        energyCost: TaskEnergyCost.LOW,
       };
     }
     return {
       title: `جلسة قصيرة (١٠ دقائق) للتقدم في: ${shortGoal}`,
       entryStep: `جهّز أدوات "${shortGoal}" وابدأ بأول فقرة أو تمرين واحد فقط لمدة دقيقتين`,
       estimatedMinutes: 10,
+      energyCost: TaskEnergyCost.LOW,
     };
+  }
+
+  inferEnergyCost(text: string): TaskEnergyCost {
+    const lower = text.toLowerCase();
+    if (
+      /(?:اتصال|مكالمة|رد|إيميل|رسالة|شراء|حجز|دفع|ترتيب|مراجعة سريعة|call|email|reply|pay|buy|book|ping|quick)/i.test(
+        lower,
+      )
+    ) {
+      return TaskEnergyCost.LOW;
+    }
+    if (
+      /(?:بناء|تصميم|تطوير|تقرير|دراسة|بحث|برمجة|كتابة|مشروع|تحليل|إصلاح|build|design|write|report|study|debug|architect|refactor)/i.test(
+        lower,
+      )
+    ) {
+      return TaskEnergyCost.HIGH;
+    }
+    return TaskEnergyCost.MEDIUM;
+  }
+
+  extractSimpleTags(text: string): string[] {
+    const tags: string[] = [];
+    const hashtags = text.match(/#[\p{L}\p{N}_-]+/gu) ?? [];
+    for (const h of hashtags.slice(0, 3)) {
+      tags.push(h.replace(/^#/, '').slice(0, 30));
+    }
+    if (tags.length === 0 && /https?:\/\//i.test(text)) {
+      tags.push('رابط');
+    }
+    return tags;
   }
 
   private isMostlyLatin(text: string): boolean {
@@ -201,7 +285,7 @@ export class DeterministicProvider {
   }
 
   private isIdeaOrTangent(text: string): boolean {
-    return /^(?:فكرة|ملاحظة|idea:|note:|على فكرة|بالمناسبة)/i.test(text);
+    return /^(?:فكرة|ملاحظة|مذكرة|idea:|note:|على فكرة|بالمناسبة)/i.test(text);
   }
 
   private detectHorizon(text: string): GoalHorizon {

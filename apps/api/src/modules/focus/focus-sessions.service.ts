@@ -5,6 +5,7 @@ import {
   FocusSessionStatus,
   FocusStatsDto,
   GoalFocusBreakdownDto,
+  LOGICAL_DAY_START_HOUR,
   TaskBucket,
 } from '@adhd-sec-brain/shared';
 import {
@@ -14,11 +15,15 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, MoreThanOrEqual, Repository } from 'typeorm';
-import { getLogicalDayStart } from '../../common/utils/logical-day.util';
+import {
+  getLocalHour,
+  getLogicalDayStart,
+} from '../../common/utils/logical-day.util';
 import {
   FocusSessionEntity,
   GoalEntity,
   TaskEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import {
   ExtendFocusSessionDto,
@@ -40,6 +45,8 @@ const HOUR_WINDOWS = [
 @Injectable()
 export class FocusSessionsService {
   constructor(
+    @InjectRepository(WorkspaceEntity)
+    private readonly workspaceRepo: Repository<WorkspaceEntity>,
     @InjectRepository(FocusSessionEntity)
     private readonly sessionRepo: Repository<FocusSessionEntity>,
     @InjectRepository(TaskEntity)
@@ -234,13 +241,16 @@ export class FocusSessionsService {
   }
 
   async getStats(workspaceId: string, timezone: string): Promise<FocusStatsDto> {
+    const ws = await this.workspaceRepo.findOne({ where: { id: workspaceId } });
+    const startHour = ws?.logicalDayStartHour ?? LOGICAL_DAY_START_HOUR;
+
     const now = new Date();
-    const todayStart = getLogicalDayStart(now, timezone);
+    const todayStart = getLogicalDayStart(now, timezone, startHour);
 
     const dayStarts: Date[] = [];
     for (let i = 6; i >= 0; i--) {
       const probe = new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000);
-      dayStarts.push(getLogicalDayStart(probe, timezone));
+      dayStarts.push(getLogicalDayStart(probe, timezone, startHour));
     }
     const weekStart = dayStarts[0];
 
@@ -319,10 +329,10 @@ export class FocusSessionsService {
       existingGoal.sessionsCount += 1;
       goalTotals.set(gKey, existingGoal);
 
-      const localHour = this.getLocalHour(s.startedAt, timezone);
+      const localHour = getLocalHour(s.startedAt, timezone);
       const win = HOUR_WINDOWS.find((w) => w.match(localHour));
       if (win) {
-        windowSeconds.set(win.labelAr, (windowSeconds.get(win.labelAr) ?? 0) + s.actualSeconds);
+        windowSeconds.set(win.key, (windowSeconds.get(win.key) ?? 0) + s.actualSeconds);
       }
     }
 
@@ -333,14 +343,22 @@ export class FocusSessionsService {
     const todayBucket = buckets[buckets.length - 1];
     const activeDaysLast7 = buckets.filter((b) => b.minutes > 0).length;
 
+    let peakWindowKey: string | null = null;
     let peakWindowLabelAr: string | null = null;
     let peakSec = 0;
-    for (const [label, sec] of windowSeconds.entries()) {
+    for (const [key, sec] of windowSeconds.entries()) {
       if (sec > peakSec) {
         peakSec = sec;
-        peakWindowLabelAr = label;
+        peakWindowKey = key;
+        peakWindowLabelAr = HOUR_WINDOWS.find((w) => w.key === key)?.labelAr ?? null;
       }
     }
+
+    const currentHour = getLocalHour(now, timezone);
+    const currentWin = HOUR_WINDOWS.find((w) => w.match(currentHour));
+    const isCurrentlyPeakWindow =
+      finishedRows.length >= 3 &&
+      Boolean(peakWindowKey && currentWin && peakWindowKey === currentWin.key);
 
     const byGoal: GoalFocusBreakdownDto[] = [...goalTotals.values()]
       .sort((a, b) => b.seconds - a.seconds)
@@ -362,6 +380,7 @@ export class FocusSessionsService {
       todaySessionsCount: todayBucket.sessionsCount,
       activeDaysLast7,
       peakWindowLabelAr,
+      isCurrentlyPeakWindow,
       last7Days: buckets,
       byGoal,
       recentSessions: finishedRows.slice(0, 8).map((s) =>
@@ -371,15 +390,6 @@ export class FocusSessionsService {
         }),
       ),
     };
-  }
-
-  private getLocalHour(date: Date, timeZone: string): number {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hour: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(date);
-    return Number(parts.find((p) => p.type === 'hour')?.value ?? date.getUTCHours());
   }
 
   private async hydrateOne(

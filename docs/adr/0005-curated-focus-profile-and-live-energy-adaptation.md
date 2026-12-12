@@ -1,0 +1,6 @@
+# Curated Focus Profile and Live Energy Adaptation
+
+We are introducing a bounded **Focus Profile** (`Coaching Persona`, 3 sensory themes, 3 visual timer styles, offline Web Audio soundscapes, safe **Focus Cap** 2–4, selectable workweek, and **Dopamine Menu**) alongside a live **Energy State** (`HEAVY` / `STEADY` / `FLOW`) stored on each **Workspace** to drive task initiation helpers (`Shrink Step`, `Pick Easier Task`, and default timer mode). Unbounded Notion-style customization creates a "procrastination playground" and decision fatigue, while zero personalization forces neurodivergent users into rigid neurotypical defaults.
+
+- **Considered Options**: Zero personalization with fixed dark-crimson theme and static cap of 3 (rejected: ignores sensory, tone, and energy variability across ADHD users) and fully open custom theme/layout builders (rejected: induces setup-as-procrastination and high maintenance burden).
+- **Consequences**: Personalization options remain strictly bounded to curated, instantly previewable presets in `packages/shared`, AI prompts and UI copy adapt dynamically to the active `CoachingTone`, and `NightBrief` morning energy seeds the day's initial `EnergyState` without locking it.

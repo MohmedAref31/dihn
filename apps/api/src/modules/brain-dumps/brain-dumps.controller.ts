@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
 import { WorkspaceContextService } from '../../common/context/workspace-context.service';
 import { CreateBrainDumpDto, TranscribeVoiceDto } from './brain-dumps.dto';
 import { BrainDumpsService } from './brain-dumps.service';
@@ -9,6 +9,12 @@ export class BrainDumpsController {
     private readonly brainDumpsService: BrainDumpsService,
     private readonly workspaceContext: WorkspaceContextService,
   ) {}
+
+  @Get()
+  listRecent(@Headers() headers: Record<string, string | string[] | undefined>) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.brainDumpsService.listRecent(workspaceId);
+  }
 
   @Post()
   create(

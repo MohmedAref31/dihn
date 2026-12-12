@@ -5,7 +5,7 @@ import {
   isFromPreviousLogicalDay,
 } from './logical-day.util';
 
-describe('LogicalDayUtil (4:00 AM rollover seam)', () => {
+describe('LogicalDayUtil (configurable cutoff hour)', () => {
   it('treats 01:30 AM in Africa/Cairo as still part of the prior Logical Day', () => {
     const now = new Date('2026-12-05T01:30:00+02:00');
     const lastTouched = new Date('2026-12-04T22:15:00+02:00');
@@ -22,6 +22,14 @@ describe('LogicalDayUtil (4:00 AM rollover seam)', () => {
     const start = getLogicalDayStart(now, 'Africa/Cairo');
     expect(start.toISOString()).toBe(new Date('2026-12-05T04:00:00+02:00').toISOString());
     expect(isFromPreviousLogicalDay(lastTouched, now, 'Africa/Cairo')).toBe(true);
+  });
+
+  it('supports custom startHour (e.g. 6 AM) for late-night ADHD schedules', () => {
+    const beforeSixAm = new Date('2026-12-05T05:15:00+02:00');
+    const afterSixAm = new Date('2026-12-05T06:15:00+02:00');
+
+    expect(getLogicalDateKey(beforeSixAm, 'Africa/Cairo', 6)).toBe('2026-12-04');
+    expect(getLogicalDateKey(afterSixAm, 'Africa/Cairo', 6)).toBe('2026-12-05');
   });
 
   it('computes checkpointAt 36 hours before dueAt', () => {

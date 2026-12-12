@@ -58,8 +58,8 @@ export function ItemActionsMenu({
         onClick={() => setOpen((prev) => !prev)}
         className={`p-1.5 rounded-lg smooth-t ${
           open
-            ? 'bg-white/[0.1] text-[#FAF6F8]'
-            : 'text-[#9E9398] hover:text-white hover:bg-white/[0.06]'
+            ? 'surface-card text-[var(--text-primary)]'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)]'
         }`}
       >
         <MoreVertical className="w-3.5 h-3.5" />
@@ -68,7 +68,7 @@ export function ItemActionsMenu({
       {open ? (
         <div
           role="menu"
-          className="absolute end-0 top-full mt-1 z-30 min-w-[128px] rounded-xl bg-[#1E181C] border border-white/12 shadow-2xl p-1 space-y-0.5"
+          className="absolute end-0 top-full mt-1 z-30 min-w-[128px] rounded-xl surface-panel shadow-2xl p-1 space-y-0.5"
         >
           <button
             type="button"
@@ -77,9 +77,9 @@ export function ItemActionsMenu({
               setOpen(false);
               onEdit();
             }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#EFE9EC] hover:bg-white/[0.08] smooth-t text-start"
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)] smooth-t text-start"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#C2B8BD]" />
+            <Pencil className="w-3.5 h-3.5 text-[var(--text-muted)]" />
             <span>{editLabel}</span>
           </button>
           <button
@@ -89,7 +89,7 @@ export function ItemActionsMenu({
               setOpen(false);
               onDelete();
             }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#D8CFD3] hover:bg-[#E12D48]/15 hover:text-[#FDA4AF] smooth-t text-start"
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)] smooth-t text-start"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{deleteLabel}</span>

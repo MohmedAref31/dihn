@@ -6,6 +6,7 @@ import {
   Headers,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import { WorkspaceContextService } from '../../common/context/workspace-context.
 import {
   CreateParkedCaptureDto,
   PromoteParkedCaptureDto,
+  UpdateMemoryNoteDto,
 } from './parking-lot.dto';
 import { ParkingLotService } from './parking-lot.service';
 
@@ -35,6 +37,16 @@ export class ParkingLotController {
   ) {
     const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
     return this.parkingLotService.create(workspaceId, dto);
+  }
+
+  @Patch(':id')
+  update(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateMemoryNoteDto,
+  ) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.parkingLotService.update(workspaceId, id, dto);
   }
 
   @Post(':id/promote')

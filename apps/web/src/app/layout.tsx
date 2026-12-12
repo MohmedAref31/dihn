@@ -41,7 +41,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ar" dir="rtl" className={`${cairo.variable} ${arefRuqaa.variable}`}>
-      <body className="font-cairo antialiased selection:bg-[#E12D48]/30 selection:text-white">
+      <body className="font-cairo antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--text-primary)]">
         <PwaRegister />
         {children}
       </body>

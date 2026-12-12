@@ -4,12 +4,27 @@ export const DEFAULT_LOCALE = 'ar' as const;
 
 export const FOCUS_CAP_TOTAL = 3;
 export const TODAY_QUEUE_CAP = 2; // 1 Now Task + 2 Today Queue = 3 Focus Cap
+export const MIN_FOCUS_CAP = 2;
+export const MAX_FOCUS_CAP = 4;
+
 export const SPOTLIGHT_GOALS_CAP = 3;
+export const MIN_SPOTLIGHT_GOALS_CAP = 2;
+export const MAX_SPOTLIGHT_GOALS_CAP = 4;
+
 export const CHECKPOINT_LEAD_HOURS = 36;
 export const CHECKPOINT_WINDOW_HOURS = 48;
 export const LOGICAL_DAY_START_HOUR = 4;
+export const DEFAULT_EVENING_WIND_DOWN_HOUR = 20;
 export const MIN_FOCUS_RECORD_SECONDS = 60;
 export const OPEN_SESSION_STALE_SECONDS = 10_800;
+
+export const DEFAULT_DOPAMINE_MENU = [
+  'اشرب كوب ماء بارد',
+  'تمدد دقيقتين بعيداً عن الشاشة',
+  'امشِ في الغرفة لـ ٣ دقائق',
+  'تنفس هادئ ٤-٤-٤ لـ ٥ مرات',
+  'افتح النافذة واستنشق هواءً نقياً',
+] as const;
 
 export enum TaskBucket {
   NOW = 'NOW',
@@ -17,6 +32,12 @@ export enum TaskBucket {
   LATER = 'LATER',
   DONE = 'DONE',
   LET_GO = 'LET_GO',
+}
+
+export enum TaskEnergyCost {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
 }
 
 export enum GoalHorizon {
@@ -71,4 +92,54 @@ export enum MorningEnergy {
   HEAVY = 'HEAVY',
   OK = 'OK',
   SHARP = 'SHARP',
+}
+
+export enum EnergyState {
+  HEAVY = 'HEAVY',
+  STEADY = 'STEADY',
+  FLOW = 'FLOW',
+}
+
+export enum CoachingTone {
+  WARM = 'WARM',
+  DIRECT = 'DIRECT',
+  CALM = 'CALM',
+}
+
+export enum SensoryTheme {
+  OBSIDIAN = 'OBSIDIAN',
+  SAGE = 'SAGE',
+  DAYLIGHT = 'DAYLIGHT',
+}
+
+export enum VisualTimerStyle {
+  DISK = 'DISK',
+  BAR = 'BAR',
+  MINIMAL = 'MINIMAL',
+}
+
+export enum SoundscapeType {
+  OFF = 'OFF',
+  BROWN = 'BROWN',
+  PINK = 'PINK',
+  RAIN = 'RAIN',
+}
+
+export enum WorkweekPreset {
+  SUN_THU = 'SUN_THU',
+  MON_FRI = 'MON_FRI',
+}
+
+export enum MemoryNoteKind {
+  IDEA = 'IDEA',
+  NOTE = 'NOTE',
+  LINK = 'LINK',
+  DISTRACTION = 'DISTRACTION',
+}
+
+export enum StaleSweepAction {
+  KEEP_TODAY = 'KEEP_TODAY',
+  MOVE_LATER = 'MOVE_LATER',
+  ARCHIVE_TO_MEMORY = 'ARCHIVE_TO_MEMORY',
+  LET_GO = 'LET_GO',
 }

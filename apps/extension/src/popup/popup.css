@@ -1,0 +1,400 @@
+:root,
+[data-theme='obsidian'] {
+  color-scheme: dark;
+  --bg-page: #121012;
+  --bg-surface: #1b161a;
+  --bg-card: rgba(255, 255, 255, 0.045);
+  --bg-card-hover: rgba(255, 255, 255, 0.08);
+  --bg-input: rgba(10, 9, 10, 0.72);
+  --border-subtle: rgba(244, 239, 241, 0.1);
+  --border-strong: rgba(244, 239, 241, 0.2);
+
+  --text-primary: #faf6f8;
+  --text-secondary: #d8cfd3;
+  --text-muted: #9e9398;
+  --text-placeholder: #786e73;
+
+  --accent: #e12d48;
+  --accent-hover: #c41c36;
+  --accent-soft: rgba(225, 45, 72, 0.16);
+  --accent-border: rgba(225, 45, 72, 0.44);
+  --accent-text: #fda4af;
+  --accent-on: #fff8f9;
+
+  --win: #34a876;
+  --win-soft: rgba(52, 168, 118, 0.16);
+  --win-border: rgba(52, 168, 118, 0.36);
+  --win-text: #5eead4;
+  --win-on: #091811;
+
+  --amber: #e09f3e;
+  --amber-soft: rgba(224, 159, 62, 0.14);
+  --amber-border: rgba(224, 159, 62, 0.34);
+  --amber-text: #f4c97a;
+}
+
+[data-theme='sage'] {
+  color-scheme: dark;
+  --bg-page: #0d1512;
+  --bg-surface: #15211d;
+  --bg-card: rgba(238, 245, 242, 0.045);
+  --bg-card-hover: rgba(238, 245, 242, 0.085);
+  --bg-input: rgba(8, 14, 12, 0.72);
+  --border-subtle: rgba(238, 245, 242, 0.1);
+  --border-strong: rgba(238, 245, 242, 0.2);
+
+  --text-primary: #eef5f2;
+  --text-secondary: #c7d8d1;
+  --text-muted: #8ca39a;
+  --text-placeholder: #687e75;
+
+  --accent: #2eb685;
+  --accent-hover: #24986e;
+  --accent-soft: rgba(46, 182, 133, 0.18);
+  --accent-border: rgba(46, 182, 133, 0.44);
+  --accent-text: #7aebc3;
+  --accent-on: #071912;
+
+  --win: #38b987;
+  --win-soft: rgba(56, 185, 135, 0.18);
+  --win-border: rgba(56, 185, 135, 0.36);
+  --win-text: #7aebc3;
+  --win-on: #071912;
+
+  --amber: #e6b05a;
+  --amber-soft: rgba(230, 176, 90, 0.14);
+  --amber-border: rgba(230, 176, 90, 0.34);
+  --amber-text: #f7d494;
+}
+
+[data-theme='daylight'] {
+  color-scheme: light;
+  --bg-page: #f6f2ea;
+  --bg-surface: #fffdf9;
+  --bg-card: rgba(30, 36, 33, 0.04);
+  --bg-card-hover: rgba(30, 36, 33, 0.075);
+  --bg-input: #ffffff;
+  --border-subtle: rgba(30, 36, 33, 0.12);
+  --border-strong: rgba(30, 36, 33, 0.22);
+
+  --text-primary: #1e2421;
+  --text-secondary: #3e4843;
+  --text-muted: #66706b;
+  --text-placeholder: #8a938e;
+
+  --accent: #1e7e68;
+  --accent-hover: #176452;
+  --accent-soft: rgba(30, 126, 104, 0.12);
+  --accent-border: rgba(30, 126, 104, 0.38);
+  --accent-text: #145949;
+  --accent-on: #ffffff;
+
+  --win: #1d8259;
+  --win-soft: rgba(29, 130, 89, 0.12);
+  --win-border: rgba(29, 130, 89, 0.34);
+  --win-text: #145e40;
+  --win-on: #ffffff;
+
+  --amber: #b86b19;
+  --amber-soft: rgba(184, 107, 25, 0.11);
+  --amber-border: rgba(184, 107, 25, 0.32);
+  --amber-text: #8f4f0c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 390px;
+  min-height: 540px;
+  max-height: 600px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.ext-shell {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ext-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ext-brand {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.ext-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ext-pill:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.ext-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.ext-icon-btn:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.ext-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ext-subcard {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+
+.ext-input {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  text-align: start;
+  outline: none;
+}
+
+.ext-input::placeholder {
+  color: var(--text-placeholder);
+}
+
+.ext-input:focus {
+  border-color: var(--accent-border);
+}
+
+.ext-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 100%);
+  color: var(--accent-on);
+  border-radius: 11px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: filter 140ms ease, transform 140ms ease;
+}
+
+.ext-cta:hover {
+  filter: brightness(1.06);
+}
+
+.ext-cta:disabled {
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+.ext-win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--win);
+  color: var(--win-on);
+  border-radius: 11px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ext-soft-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: 10px;
+  padding: 6px 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ext-soft-btn:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.ext-mode-strip {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ext-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.ext-mode-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.ext-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  padding: 4px;
+  border-radius: 13px;
+}
+
+.ext-tab {
+  padding: 6px 4px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.ext-tab.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.ext-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.ext-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 300ms ease;
+}
+
+.ext-toast {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-muted {
+  color: var(--text-muted);
+}
+
+.ext-secondary {
+  color: var(--text-secondary);
+}
+
+.ext-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ext-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

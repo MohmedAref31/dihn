@@ -58,25 +58,37 @@ function zonedWallClockToUtc(
   return new Date(utcGuess - offsetMs);
 }
 
-export function getLogicalDayStart(now: Date, timeZone: string): Date {
+export function getLocalHour(date: Date, timeZone: string): number {
+  return getZonedParts(date, timeZone).hour;
+}
+
+export function getLogicalDayStart(
+  now: Date,
+  timeZone: string,
+  startHour = LOGICAL_DAY_START_HOUR,
+): Date {
   const parts = getZonedParts(now, timeZone);
   const baseDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  if (parts.hour < LOGICAL_DAY_START_HOUR) {
+  if (parts.hour < startHour) {
     baseDate.setUTCDate(baseDate.getUTCDate() - 1);
   }
   return zonedWallClockToUtc(
     baseDate.getUTCFullYear(),
     baseDate.getUTCMonth() + 1,
     baseDate.getUTCDate(),
-    LOGICAL_DAY_START_HOUR,
+    startHour,
     timeZone,
   );
 }
 
-export function getLogicalDateKey(now: Date, timeZone: string): string {
+export function getLogicalDateKey(
+  now: Date,
+  timeZone: string,
+  startHour = LOGICAL_DAY_START_HOUR,
+): string {
   const parts = getZonedParts(now, timeZone);
   const baseDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  if (parts.hour < LOGICAL_DAY_START_HOUR) {
+  if (parts.hour < startHour) {
     baseDate.setUTCDate(baseDate.getUTCDate() - 1);
   }
   const y = baseDate.getUTCFullYear();
@@ -85,10 +97,14 @@ export function getLogicalDateKey(now: Date, timeZone: string): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getNextLogicalDateKey(now: Date, timeZone: string): string {
+export function getNextLogicalDateKey(
+  now: Date,
+  timeZone: string,
+  startHour = LOGICAL_DAY_START_HOUR,
+): string {
   const parts = getZonedParts(now, timeZone);
   const baseDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  if (parts.hour < LOGICAL_DAY_START_HOUR) {
+  if (parts.hour < startHour) {
     baseDate.setUTCDate(baseDate.getUTCDate() - 1);
   }
   baseDate.setUTCDate(baseDate.getUTCDate() + 1);
@@ -98,10 +114,14 @@ export function getNextLogicalDateKey(now: Date, timeZone: string): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getLogicalDayOfWeek(now: Date, timeZone: string): number {
+export function getLogicalDayOfWeek(
+  now: Date,
+  timeZone: string,
+  startHour = LOGICAL_DAY_START_HOUR,
+): number {
   const parts = getZonedParts(now, timeZone);
   const baseDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  if (parts.hour < LOGICAL_DAY_START_HOUR) {
+  if (parts.hour < startHour) {
     baseDate.setUTCDate(baseDate.getUTCDate() - 1);
   }
   return baseDate.getUTCDay();
@@ -111,8 +131,9 @@ export function isFromPreviousLogicalDay(
   lastTouchedAt: Date,
   now: Date,
   timeZone: string,
+  startHour = LOGICAL_DAY_START_HOUR,
 ): boolean {
-  const logicalStart = getLogicalDayStart(now, timeZone);
+  const logicalStart = getLogicalDayStart(now, timeZone, startHour);
   return lastTouchedAt.getTime() < logicalStart.getTime();
 }
 

@@ -5,6 +5,7 @@ import {
   GoalEntity,
   ParkedCaptureEntity,
   TaskEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import { AiModule } from '../ai/ai.module';
 import { BrainDumpsController } from './brain-dumps.controller';
@@ -13,6 +14,7 @@ import { BrainDumpsService } from './brain-dumps.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
+      WorkspaceEntity,
       BrainDumpEntity,
       GoalEntity,
       TaskEntity,

@@ -4,6 +4,7 @@ import {
   GoalEntity,
   GoalRecurringStepEntity,
   TaskEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import { AiModule } from '../ai/ai.module';
 import { GoalsController } from './goals.controller';
@@ -11,7 +12,12 @@ import { GoalsService } from './goals.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([GoalEntity, GoalRecurringStepEntity, TaskEntity]),
+    TypeOrmModule.forFeature([
+      WorkspaceEntity,
+      GoalEntity,
+      GoalRecurringStepEntity,
+      TaskEntity,
+    ]),
     AiModule,
   ],
   controllers: [GoalsController],

@@ -16,7 +16,9 @@ import { GoalsModule } from './modules/goals/goals.module';
 import { HealthModule } from './modules/health/health.module';
 import { NightBriefModule } from './modules/night-brief/night-brief.module';
 import { ParkingLotModule } from './modules/parking-lot/parking-lot.module';
+import { SearchModule } from './modules/search/search.module';
 import { TasksModule } from './modules/tasks/tasks.module';
+import { WorkspaceModule } from './modules/workspace/workspace.module';
 
 @Module({
   imports: [
@@ -44,6 +46,8 @@ import { TasksModule } from './modules/tasks/tasks.module';
     ParkingLotModule,
     NightBriefModule,
     FocusModule,
+    WorkspaceModule,
+    SearchModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

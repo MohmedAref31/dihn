@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
+  BrainDumpEntity,
   FocusSessionEntity,
   GoalEntity,
   GoalRecurringStepEntity,
@@ -9,6 +10,7 @@ import {
   SavePointEntity,
   TaskEntity,
   TaskMicroStepEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import { AiModule } from '../ai/ai.module';
 import { TasksController } from './tasks.controller';
@@ -17,14 +19,16 @@ import { TasksService } from './tasks.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
+      WorkspaceEntity,
       TaskEntity,
       TaskMicroStepEntity,
       GoalEntity,
+      GoalRecurringStepEntity,
       ParkedCaptureEntity,
       SavePointEntity,
-      FocusSessionEntity,
-      GoalRecurringStepEntity,
       NightBriefEntity,
+      BrainDumpEntity,
+      FocusSessionEntity,
     ]),
     AiModule,
   ],

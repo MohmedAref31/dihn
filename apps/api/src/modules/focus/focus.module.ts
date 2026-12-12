@@ -6,6 +6,7 @@ import {
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import { AiModule } from '../ai/ai.module';
 import { FocusController } from './focus.controller';
@@ -15,6 +16,7 @@ import { FocusService } from './focus.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
+      WorkspaceEntity,
       TaskEntity,
       GoalEntity,
       ParkedCaptureEntity,

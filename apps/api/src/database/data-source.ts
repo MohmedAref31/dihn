@@ -21,6 +21,7 @@ import { AddFocusSessions1700000000003 } from './migrations/1700000000003-AddFoc
 import { AddGoalRecurringSteps1700000000004 } from './migrations/1700000000004-AddGoalRecurringSteps';
 import { AddUsersAndAiKeys1700000000005 } from './migrations/1700000000005-AddUsersAndAiKeys';
 import { AddNightBriefsAndCaptureUrl1700000000006 } from './migrations/1700000000006-AddNightBriefsAndCaptureUrl';
+import { AddFocusProfileMemoryVaultAndTaskEnergy1700000000007 } from './migrations/1700000000007-AddFocusProfileMemoryVaultAndTaskEnergy';
 
 function loadRootEnv(): void {
   const candidates = [
@@ -70,6 +71,7 @@ export const DATABASE_MIGRATIONS = [
   AddGoalRecurringSteps1700000000004,
   AddUsersAndAiKeys1700000000005,
   AddNightBriefsAndCaptureUrl1700000000006,
+  AddFocusProfileMemoryVaultAndTaskEnergy1700000000007,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {
@@ -89,10 +91,14 @@ export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions 
     ssl: useSsl ? { rejectUnauthorized: false } : false,
     entities: DATABASE_ENTITIES,
     migrations: DATABASE_MIGRATIONS,
-    migrationsRun:
-      process.env.RUN_MIGRATIONS === 'true' || process.env.NODE_ENV === 'production',
+    migrationsRun: process.env.RUN_MIGRATIONS === 'true',
     synchronize: false,
     logging: false,
+    extra: {
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+    },
   };
 }
 

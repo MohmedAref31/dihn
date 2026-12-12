@@ -1,4 +1,4 @@
-import { NightBriefDto } from '@adhd-sec-brain/shared';
+import { LOGICAL_DAY_START_HOUR, NightBriefDto } from '@adhd-sec-brain/shared';
 import {
   BadRequestException,
   Injectable,
@@ -8,12 +8,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { toNightBriefDto } from '../../common/mappers/domain-mappers';
 import { getNextLogicalDateKey } from '../../common/utils/logical-day.util';
-import { NightBriefEntity, TaskEntity } from '../../database/entities/index';
+import {
+  NightBriefEntity,
+  TaskEntity,
+  WorkspaceEntity,
+} from '../../database/entities/index';
 import { UpsertNightBriefDto } from './night-brief.dto';
 
 @Injectable()
 export class NightBriefService {
   constructor(
+    @InjectRepository(WorkspaceEntity)
+    private readonly workspaceRepo: Repository<WorkspaceEntity>,
     @InjectRepository(NightBriefEntity)
     private readonly nightBriefRepo: Repository<NightBriefEntity>,
     @InjectRepository(TaskEntity)
@@ -25,7 +31,9 @@ export class NightBriefService {
     timezone: string,
     dto: UpsertNightBriefDto,
   ): Promise<NightBriefDto> {
-    const targetLogicalDate = getNextLogicalDateKey(new Date(), timezone);
+    const ws = await this.workspaceRepo.findOne({ where: { id: workspaceId } });
+    const startHour = ws?.logicalDayStartHour ?? LOGICAL_DAY_START_HOUR;
+    const targetLogicalDate = getNextLogicalDateKey(new Date(), timezone, startHour);
     let taskId: string | null = null;
     let firstMoveTitle = dto.firstMoveTitle?.trim() ?? '';
 
@@ -72,7 +80,9 @@ export class NightBriefService {
     workspaceId: string,
     timezone: string,
   ): Promise<{ deleted: boolean }> {
-    const targetLogicalDate = getNextLogicalDateKey(new Date(), timezone);
+    const ws = await this.workspaceRepo.findOne({ where: { id: workspaceId } });
+    const startHour = ws?.logicalDayStartHour ?? LOGICAL_DAY_START_HOUR;
+    const targetLogicalDate = getNextLogicalDateKey(new Date(), timezone, startHour);
     const result = await this.nightBriefRepo.delete({
       workspaceId,
       targetLogicalDate,

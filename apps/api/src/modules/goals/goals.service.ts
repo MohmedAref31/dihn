@@ -1,13 +1,18 @@
 import {
+  CoachingTone,
+  FOCUS_CAP_TOTAL,
   GoalDto,
   GoalNextStepSchema,
   GoalStatus,
+  LOGICAL_DAY_START_HOUR,
   RecurrenceCadence,
   RecurringStepDto,
   SPOTLIGHT_GOALS_CAP,
   TaskBucket,
   TaskDto,
+  TaskEnergyCost,
   UnblockSchema,
+  WorkweekPreset,
 } from '@adhd-sec-brain/shared';
 import {
   BadRequestException,
@@ -29,6 +34,7 @@ import {
   GoalEntity,
   GoalRecurringStepEntity,
   TaskEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import { AiPrompts } from '../ai/ai-prompts';
 import { AiRouterService } from '../ai/ai-router.service';
@@ -43,6 +49,8 @@ import { spawnTaskForRecurringStep } from './recurring-materializer.helper';
 @Injectable()
 export class GoalsService {
   constructor(
+    @InjectRepository(WorkspaceEntity)
+    private readonly workspaceRepo: Repository<WorkspaceEntity>,
     @InjectRepository(GoalEntity)
     private readonly goalRepo: Repository<GoalEntity>,
     @InjectRepository(GoalRecurringStepEntity)
@@ -54,13 +62,17 @@ export class GoalsService {
   ) {}
 
   async create(workspaceId: string, dto: CreateGoalDto): Promise<GoalDto> {
-    const spotlightCount = await this.goalRepo.count({
-      where: { workspaceId, status: GoalStatus.SPOTLIGHT },
-    });
+    const [ws, spotlightCount] = await Promise.all([
+      this.workspaceRepo.findOne({ where: { id: workspaceId } }),
+      this.goalRepo.count({
+        where: { workspaceId, status: GoalStatus.SPOTLIGHT },
+      }),
+    ]);
 
+    const maxSpotlight = ws?.maxSpotlightGoals ?? SPOTLIGHT_GOALS_CAP;
     const targetAt = dto.targetAt ? new Date(dto.targetAt) : null;
     const status =
-      spotlightCount >= SPOTLIGHT_GOALS_CAP
+      spotlightCount >= maxSpotlight
         ? GoalStatus.PAUSED
         : GoalStatus.SPOTLIGHT;
 
@@ -85,20 +97,25 @@ export class GoalsService {
     dto: UpdateGoalDto,
   ): Promise<GoalDto> {
     return this.dataSource.transaction(async (manager) => {
+      const wsRepo = manager.getRepository(WorkspaceEntity);
       const repo = manager.getRepository(GoalEntity);
-      const goal = await repo.findOne({ where: { id: goalId, workspaceId } });
+      const [ws, goal] = await Promise.all([
+        wsRepo.findOne({ where: { id: workspaceId } }),
+        repo.findOne({ where: { id: goalId, workspaceId } }),
+      ]);
       if (!goal) {
         throw new NotFoundException('Goal not found');
       }
+      const maxSpotlight = ws?.maxSpotlightGoals ?? SPOTLIGHT_GOALS_CAP;
 
       if (dto.status === GoalStatus.SPOTLIGHT && goal.status !== GoalStatus.SPOTLIGHT) {
         const spotlightCount = await repo.count({
           where: { workspaceId, status: GoalStatus.SPOTLIGHT },
         });
-        if (spotlightCount >= SPOTLIGHT_GOALS_CAP) {
+        if (spotlightCount >= maxSpotlight) {
           if (!dto.swapWithGoalId) {
             throw new BadRequestException(
-              'Spotlight goals cap (3) reached; provide swapWithGoalId',
+              `Spotlight goals cap (${maxSpotlight}) reached; provide swapWithGoalId`,
             );
           }
           const swapTarget = await repo.findOne({
@@ -126,11 +143,15 @@ export class GoalsService {
   }
 
   async generateNextStep(workspaceId: string, goalId: string): Promise<TaskDto> {
-    const goal = await this.goalRepo.findOne({ where: { id: goalId, workspaceId } });
+    const [ws, goal] = await Promise.all([
+      this.workspaceRepo.findOne({ where: { id: workspaceId } }),
+      this.goalRepo.findOne({ where: { id: goalId, workspaceId } }),
+    ]);
     if (!goal) {
       throw new NotFoundException('Goal not found');
     }
 
+    const coachingTone = ws?.coachingTone ?? CoachingTone.WARM;
     const recentTasks = await this.taskRepo.find({
       where: { workspaceId, goalId },
       order: { createdAt: 'DESC' },
@@ -142,6 +163,7 @@ export class GoalsService {
         goal.title,
         goal.horizon,
         recentTasks.map((t) => t.title),
+        coachingTone,
       ),
       GoalNextStepSchema,
       {
@@ -149,6 +171,7 @@ export class GoalsService {
         fallbackInput: {
           goalTitle: goal.title,
           horizon: goal.horizon,
+          coachingTone,
         },
       },
     );
@@ -170,6 +193,7 @@ export class GoalsService {
         bucket: TaskBucket.LATER,
         entryStep: aiResult.data.entryStep,
         estimatedMinutes: aiResult.data.estimatedMinutes,
+        energyCost: aiResult.data.energyCost ?? TaskEnergyCost.MEDIUM,
         sortOrder: Number(maxSort?.max ?? 0) + 1,
         lastTouchedAt: new Date(),
       }),
@@ -184,22 +208,30 @@ export class GoalsService {
     goalId: string,
     dto: CreateRecurringStepDto,
   ): Promise<RecurringStepDto> {
-    const goal = await this.goalRepo.findOne({ where: { id: goalId, workspaceId } });
+    const [ws, goal] = await Promise.all([
+      this.workspaceRepo.findOne({ where: { id: workspaceId } }),
+      this.goalRepo.findOne({ where: { id: goalId, workspaceId } }),
+    ]);
     if (!goal) {
       throw new NotFoundException('Goal not found');
     }
+
+    const coachingTone = ws?.coachingTone ?? CoachingTone.WARM;
+    const startHour = ws?.logicalDayStartHour ?? LOGICAL_DAY_START_HOUR;
+    const workweekPreset = ws?.workweekPreset ?? WorkweekPreset.SUN_THU;
+    const maxTodayCap = ws?.maxTodayCap ?? FOCUS_CAP_TOTAL;
 
     let entryStep = dto.entryStep?.trim();
     let estimatedMinutes = dto.estimatedMinutes ?? 10;
 
     if (!entryStep) {
       const aiResult = await this.aiRouter.completeStructured(
-        AiPrompts.unblock(dto.title.trim(), dto.title.trim()),
+        AiPrompts.unblock(dto.title.trim(), dto.title.trim(), coachingTone),
         UnblockSchema,
         {
           workspaceId,
-          cacheKey: `unblock:${workspaceId}:${dto.title.trim()}:recurring`,
-          fallbackInput: { taskTitle: dto.title.trim() },
+          cacheKey: `unblock:${workspaceId}:${coachingTone}:${dto.title.trim()}:recurring`,
+          fallbackInput: { taskTitle: dto.title.trim(), coachingTone },
         },
       );
       entryStep = aiResult.data.entryStep;
@@ -207,7 +239,7 @@ export class GoalsService {
     }
 
     const now = new Date();
-    const todayKey = getLogicalDateKey(now, timezone);
+    const todayKey = getLogicalDateKey(now, timezone, startHour);
 
     const saved = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(GoalRecurringStepEntity);
@@ -226,7 +258,11 @@ export class GoalsService {
       );
 
       if (goal.status === GoalStatus.SPOTLIGHT) {
-        await spawnTaskForRecurringStep(manager, workspaceId, created, now, timezone);
+        await spawnTaskForRecurringStep(manager, workspaceId, created, now, timezone, {
+          workweekPreset,
+          startHour,
+          maxTodayCap,
+        });
       }
 
       return created;
@@ -242,8 +278,13 @@ export class GoalsService {
     stepId: string,
     dto: UpdateRecurringStepDto,
   ): Promise<RecurringStepDto> {
+    const ws = await this.workspaceRepo.findOne({ where: { id: workspaceId } });
+    const startHour = ws?.logicalDayStartHour ?? LOGICAL_DAY_START_HOUR;
+    const workweekPreset = ws?.workweekPreset ?? WorkweekPreset.SUN_THU;
+    const maxTodayCap = ws?.maxTodayCap ?? FOCUS_CAP_TOTAL;
+
     const now = new Date();
-    const todayKey = getLogicalDateKey(now, timezone);
+    const todayKey = getLogicalDateKey(now, timezone, startHour);
 
     const saved = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(GoalRecurringStepEntity);
@@ -262,7 +303,11 @@ export class GoalsService {
       if (updated.isActive) {
         const goal = await goalRepo.findOne({ where: { id: goalId, workspaceId } });
         if (goal?.status === GoalStatus.SPOTLIGHT) {
-          await spawnTaskForRecurringStep(manager, workspaceId, updated, now, timezone);
+          await spawnTaskForRecurringStep(manager, workspaceId, updated, now, timezone, {
+            workweekPreset,
+            startHour,
+            maxTodayCap,
+          });
         }
       }
 

@@ -1,7 +1,10 @@
 import {
   BrainDumpTriageSchema,
+  CoachingTone,
   GoalNextStepSchema,
+  MemoryNoteKind,
   RefocusSchema,
+  TaskEnergyCost,
   UnblockSchema,
   WrapUpSchema,
 } from '@adhd-sec-brain/shared';
@@ -136,5 +139,39 @@ describe('AiRouterService (public completeStructured seam)', () => {
     expect(nextStep.providerUsed).toBe('deterministic');
     expect(nextStep.data.title.length).toBeGreaterThan(0);
     expect(nextStep.data.entryStep.length).toBeGreaterThan(0);
+  });
+
+  it('infers task energyCost, Memory Note kind/tags, and adapts coachingTone in fallback', async () => {
+    const router = new AiRouterService([], new DeterministicProvider(), 'deterministic');
+
+    const dump = await router.completeStructured(
+      { operation: 'triage', systemPrompt: 's', userPrompt: 'u', jsonSchemaHint: '{}' },
+      BrainDumpTriageSchema,
+      {
+        fallbackInput: {
+          rawText: 'اتصال سريع بالبنك، وبناء API جديد، وملاحظة: https://example.com #مرجع',
+          activeGoalTitles: [],
+          coachingTone: CoachingTone.DIRECT,
+        },
+      },
+    );
+
+    expect(dump.data.tasks[0]?.energyCost).toBe(TaskEnergyCost.LOW);
+    expect(dump.data.tasks[1]?.energyCost).toBe(TaskEnergyCost.HIGH);
+    expect(dump.data.parkedCaptures[0]?.kind).toBe(MemoryNoteKind.LINK);
+    expect(dump.data.parkedCaptures[0]?.tags).toContain('مرجع');
+    expect(dump.data.summary).toContain('فوراً');
+
+    const refocusCalm = await router.completeStructured(
+      { operation: 'refocus', systemPrompt: 's', userPrompt: 'u', jsonSchemaHint: '{}' },
+      RefocusSchema,
+      {
+        fallbackInput: {
+          taskTitle: 'مراجعة الكود',
+          coachingTone: CoachingTone.CALM,
+        },
+      },
+    );
+    expect(refocusCalm.data.refocusMessage).toContain('خطوتك الحالية');
   });
 });

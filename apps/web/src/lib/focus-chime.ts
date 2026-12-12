@@ -34,3 +34,43 @@ export function playGentleFocusChime(): void {
     // Ignore audio context restrictions
   }
 }
+
+export function playWinCelebrationChime(): void {
+  if (typeof window === 'undefined') return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 523.25, offset: 0, dur: 0.28 },
+      { freq: 659.25, offset: 0.1, dur: 0.32 },
+      { freq: 783.99, offset: 0.2, dur: 0.52 },
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(n.freq, now + n.offset);
+      gain.gain.setValueAtTime(0.0001, now + n.offset);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + n.offset + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.offset + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.offset);
+      osc.stop(now + n.offset + n.dur + 0.02);
+    }
+
+    setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 1200);
+  } catch {
+    // Ignore audio context restrictions
+  }
+}

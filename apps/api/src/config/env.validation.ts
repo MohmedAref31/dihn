@@ -12,6 +12,7 @@ export interface AppEnvConfig {
   OLLAMA_BASE_URL: string;
   OLLAMA_MODEL: string;
   FRONTEND_URL: string;
+  EXTENSION_IDS: string;
   JWT_SECRET: string;
   ENCRYPTION_KEY: string;
   ALLOW_SERVER_AI_FALLBACK: string;
@@ -43,6 +44,7 @@ export function validateEnv(raw: Record<string, unknown>): AppEnvConfig {
     OLLAMA_BASE_URL: String(raw.OLLAMA_BASE_URL ?? 'http://localhost:11434'),
     OLLAMA_MODEL: String(raw.OLLAMA_MODEL ?? 'qwen2.5:7b'),
     FRONTEND_URL: String(raw.FRONTEND_URL ?? ''),
+    EXTENSION_IDS: String(raw.EXTENSION_IDS ?? ''),
     JWT_SECRET: String(raw.JWT_SECRET ?? 'dihn-dev-jwt-secret-change-in-prod'),
     ENCRYPTION_KEY: String(
       raw.ENCRYPTION_KEY ?? 'dihn-dev-encryption-key-change-in-prod',

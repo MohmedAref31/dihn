@@ -127,26 +127,26 @@ function ShareTargetHandler() {
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl bg-[#1A1518] border border-white/10 p-6 sm:p-8 text-center space-y-4 shadow-2xl">
-        <h1 className="font-ruqaa text-3xl font-bold text-[#FAF6F8]">ذِهن</h1>
+      <div className="w-full max-w-md rounded-3xl surface-panel p-6 sm:p-8 text-center space-y-4 shadow-2xl">
+        <h1 className="font-ruqaa text-3xl font-bold text-[var(--text-primary)]">ذِهن</h1>
 
         {status === 'saving' ? (
-          <p className="text-sm text-[#C8BFC3]">
-            جاري ركن الفكرة بهدوء في موقف الأفكار...
+          <p className="text-sm text-[var(--text-secondary)]">
+            جاري ركن الفكرة بهدوء في خزنة الذاكرة...
           </p>
         ) : null}
 
         {status === 'done' ? (
           <div className="space-y-3">
-            <p className="text-sm text-[#5EEAD4] font-semibold">
-              تم الحفظ في موقف الأفكار بأمان
+            <p className="text-sm font-semibold" style={{ color: 'var(--win-text)' }}>
+              تم الحفظ في خزنة الذاكرة بأمان
             </p>
             {savedTitle ? (
-              <p className="text-xs text-[#D8CFD3] truncate">{savedTitle}</p>
+              <p className="text-xs text-[var(--text-secondary)] truncate">{savedTitle}</p>
             ) : null}
             <Link
               href="/"
-              className="inline-block px-4 py-2 rounded-xl bg-[#E12D48] text-white text-xs font-bold"
+              className="inline-block px-4 py-2 rounded-xl cta-primary text-xs font-bold"
             >
               العودة لمساحة العمل
             </Link>
@@ -155,12 +155,12 @@ function ShareTargetHandler() {
 
         {status === 'empty' ? (
           <div className="space-y-3">
-            <p className="text-xs text-[#9E9398]">
+            <p className="text-xs text-[var(--text-muted)]">
               لم يُمرَّر أي نص أو رابط للحفظ.
             </p>
             <Link
               href="/"
-              className="inline-block px-4 py-2 rounded-xl bg-white/[0.08] text-white text-xs font-semibold"
+              className="inline-block px-4 py-2 rounded-xl surface-card text-[var(--text-primary)] text-xs font-semibold"
             >
               فتح ذِهن
             </Link>
@@ -169,10 +169,10 @@ function ShareTargetHandler() {
 
         {status === 'error' ? (
           <div className="space-y-3">
-            <p className="text-xs text-[#FDA4AF]">{errorMsg}</p>
+            <p className="text-xs" style={{ color: 'var(--accent-text)' }}>{errorMsg}</p>
             <Link
               href="/"
-              className="inline-block px-4 py-2 rounded-xl bg-white/[0.08] text-white text-xs font-semibold"
+              className="inline-block px-4 py-2 rounded-xl surface-card text-[var(--text-primary)] text-xs font-semibold"
             >
               العودة للرئيسية
             </Link>

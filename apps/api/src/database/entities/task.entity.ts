@@ -1,4 +1,4 @@
-import { TaskBucket } from '@adhd-sec-brain/shared';
+import { TaskBucket, TaskEnergyCost } from '@adhd-sec-brain/shared';
 import {
   Column,
   CreateDateColumn,
@@ -61,6 +61,9 @@ export class TaskEntity {
 
   @Column({ name: 'estimated_minutes', type: 'int', default: 5 })
   estimatedMinutes!: number;
+
+  @Column({ name: 'energy_cost', type: 'varchar', length: 16, default: TaskEnergyCost.MEDIUM })
+  energyCost!: TaskEnergyCost;
 
   @Column({ name: 'due_at', type: 'timestamptz', nullable: true })
   dueAt!: Date | null;

@@ -1,18 +1,25 @@
 import { z } from 'zod';
-import { GoalHorizon } from './enums';
+import { GoalHorizon, MemoryNoteKind, TaskEnergyCost } from './enums';
 
 export const ExtractedTaskSchema = z.object({
   title: z.string().trim().min(1).max(200),
   suggestedBucket: z.enum(['TODAY', 'LATER']),
   entryStep: z.string().trim().min(1).max(280),
   estimatedMinutes: z.number().int().min(1).max(240).default(5),
+  energyCost: z.nativeEnum(TaskEnergyCost).default(TaskEnergyCost.MEDIUM),
   dueAt: z.string().datetime({ offset: true }).nullable().optional(),
   matchedGoalTitle: z.string().trim().min(1).max(160).nullable().optional(),
 });
 
-export const ExtractedParkedCaptureSchema = z.object({
+export const ExtractedMemoryNoteSchema = z.object({
   title: z.string().trim().min(1).max(200),
+  body: z.string().trim().max(2000).nullable().optional(),
+  kind: z.nativeEnum(MemoryNoteKind).default(MemoryNoteKind.IDEA),
+  tags: z.array(z.string().trim().min(1).max(40)).max(5).default([]),
+  matchedGoalTitle: z.string().trim().min(1).max(160).nullable().optional(),
 });
+
+export const ExtractedParkedCaptureSchema = ExtractedMemoryNoteSchema;
 
 export const ExtractedGoalSchema = z.object({
   title: z.string().trim().min(1).max(160),
@@ -23,7 +30,7 @@ export const ExtractedGoalSchema = z.object({
 export const BrainDumpTriageSchema = z.object({
   summary: z.string().trim().min(1).max(300),
   tasks: z.array(ExtractedTaskSchema).max(12),
-  parkedCaptures: z.array(ExtractedParkedCaptureSchema).max(12),
+  parkedCaptures: z.array(ExtractedMemoryNoteSchema).max(12),
   newGoals: z.array(ExtractedGoalSchema).max(5),
 });
 
@@ -44,6 +51,7 @@ export const GoalNextStepSchema = z.object({
   title: z.string().trim().min(1).max(200),
   entryStep: z.string().trim().min(1).max(280),
   estimatedMinutes: z.number().int().min(1).max(60).default(10),
+  energyCost: z.nativeEnum(TaskEnergyCost).default(TaskEnergyCost.MEDIUM),
 });
 
 export const VoiceTranscriptSchema = z.object({

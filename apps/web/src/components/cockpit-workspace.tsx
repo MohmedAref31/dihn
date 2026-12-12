@@ -7,6 +7,9 @@ import {
   BrainDumpResultDto,
   BrainDumpSource,
   CockpitBoardDto,
+  CoachingTone,
+  EnergyState,
+  FocusProfileDto,
   FocusSessionMode,
   FocusSessionStatus,
   FocusStatsDto,
@@ -14,10 +17,23 @@ import {
   GoalStatus,
   MorningEnergy,
   RecurrenceCadence,
+  SensoryTheme,
+  SoundscapeType,
+  StaleSweepAction,
   TaskBucket,
   TaskDto,
+  TaskEnergyCost,
+  VisualTimerStyle,
 } from '@adhd-sec-brain/shared';
-import { LogOut, Minimize2, Moon, Settings } from 'lucide-react';
+import {
+  Activity,
+  Battery,
+  BatteryCharging,
+  Flame,
+  Minimize2,
+  Search,
+  Settings,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -26,12 +42,22 @@ import {
   dihnApi,
   getStoredAuthToken,
 } from '../lib/api-client';
-import { AiSettingsModal } from './ai-settings-modal';
+import {
+  getGreeting,
+  getTaskCompletedMessage,
+} from '../lib/coaching-copy';
+import { playWinCelebrationChime } from '../lib/focus-chime';
+import { SoundscapeEngine } from '../lib/soundscape-engine';
+import { applyThemeToDocument, getCachedTheme } from '../lib/theme-engine';
 import { BrainDumpBar } from './brain-dump-bar';
+import { CommandPalette } from './command-palette';
+import { DailyFlowBanner } from './daily-flow-banner';
 import { NightBriefModal } from './night-brief-modal';
 import { NowFocusMonolith } from './now-focus-monolith';
+import { OnboardingFlow } from './onboarding-flow';
+import { PulseDrawer } from './pulse-drawer';
 import { RailTab, SafetyRail } from './safety-rail';
-import { ZeroShameWhisper } from './zero-shame-whisper';
+import { SettingsDrawer } from './settings-drawer';
 
 interface ToastState {
   message: string;
@@ -42,23 +68,76 @@ interface ToastState {
   };
 }
 
+const ENERGY_CYCLE: EnergyState[] = [
+  EnergyState.HEAVY,
+  EnergyState.STEADY,
+  EnergyState.FLOW,
+];
+
+const ENERGY_LABELS: Record<EnergyState, string> = {
+  [EnergyState.HEAVY]: 'بطارية منخفضة',
+  [EnergyState.STEADY]: 'إيقاع هادئ',
+  [EnergyState.FLOW]: 'طاقة انطلاق',
+};
+
 export function CockpitWorkspace() {
   const router = useRouter();
   const [board, setBoard] = useState<CockpitBoardDto | null>(null);
   const [focusStats, setFocusStats] = useState<FocusStatsDto | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUserDto | null>(null);
   const [aiKeys, setAiKeys] = useState<AiKeyStatusDto[]>([]);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pulseOpen, setPulseOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [nightBriefOpen, setNightBriefOpen] = useState(false);
+  const [onboardingOverrideOpen, setOnboardingOverrideOpen] = useState(false);
+
   const [tunnelMode, setTunnelMode] = useState(false);
+  const [soundscapePlaying, setSoundscapePlaying] = useState(false);
+  const [soundVolume, setSoundVolume] = useState(0.28);
+  const [celebratingWin, setCelebratingWin] = useState(false);
+  const [dailyLaunchDismissed, setDailyLaunchDismissed] = useState(false);
+  const [eveningDismissed, setEveningDismissed] = useState(false);
+  const [localHour, setLocalHour] = useState<number | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittingDump, setSubmittingDump] = useState(false);
   const [lastTriage, setLastTriage] = useState<BrainDumpResultDto | null>(null);
-  const [activeTab, setActiveTab] = useState<RailTab>('today');
+  const [activeTab, setActiveTab] = useState<RailTab>('plan');
+  const [highlightedNoteId, setHighlightedNoteId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [slowLoad, setSlowLoad] = useState(false);
+
   const lastSyncRef = useRef<number>(0);
+  const soundscapeRef = useRef<SoundscapeEngine | null>(null);
+
+  const getSoundEngine = useCallback(() => {
+    if (!soundscapeRef.current) {
+      soundscapeRef.current = new SoundscapeEngine();
+    }
+    return soundscapeRef.current;
+  }, []);
+
+  useEffect(() => {
+    const cached = getCachedTheme();
+    if (cached) applyThemeToDocument(cached);
+    setLocalHour(new Date().getHours());
+    const id = setInterval(() => {
+      setLocalHour(new Date().getHours());
+    }, 60_000);
+    return () => {
+      clearInterval(id);
+      soundscapeRef.current?.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (board?.focusProfile.sensoryTheme) {
+      applyThemeToDocument(board.focusProfile.sensoryTheme);
+    }
+  }, [board?.focusProfile.sensoryTheme]);
 
   const refreshBoard = useCallback(async () => {
     if (!getStoredAuthToken()) {
@@ -123,26 +202,32 @@ export function CockpitWorkspace() {
   }, [refreshBoard]);
 
   useEffect(() => {
-    if (!tunnelMode) return;
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setTunnelMode(false);
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        document.activeElement?.tagName !== 'SELECT'
+      ) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      } else if (e.key === 'Escape') {
+        if (paletteOpen) setPaletteOpen(false);
+        else if (tunnelMode) setTunnelMode(false);
       }
     };
-    window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, [tunnelMode]);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [paletteOpen, tunnelMode]);
 
   useEffect(() => {
     if (tunnelMode && !board?.nowTask) {
       setTunnelMode(false);
     }
   }, [tunnelMode, board?.nowTask]);
-
-  const handleLogout = () => {
-    clearStoredAuthToken();
-    router.replace('/login');
-  };
 
   const showToast = useCallback(
     (
@@ -155,6 +240,68 @@ export function CockpitWorkspace() {
     [],
   );
 
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 5500);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const handleLogout = () => {
+    soundscapeRef.current?.stop();
+    setSoundscapePlaying(false);
+    clearStoredAuthToken();
+    router.replace('/login');
+  };
+
+  const handleToggleSoundscape = useCallback(() => {
+    const preferred = board?.focusProfile.soundscape ?? SoundscapeType.BROWN;
+    const engine = getSoundEngine();
+    if (engine.isPlaying) {
+      engine.stop();
+      setSoundscapePlaying(false);
+      return;
+    }
+    const target = preferred === SoundscapeType.OFF ? SoundscapeType.BROWN : preferred;
+    engine.start(target);
+    setSoundscapePlaying(engine.isPlaying);
+  }, [board?.focusProfile.soundscape, getSoundEngine]);
+
+  const handleUpdateProfile = async (patch: Partial<FocusProfileDto>) => {
+    if (patch.sensoryTheme) {
+      applyThemeToDocument(patch.sensoryTheme);
+    }
+    if (patch.soundscape !== undefined && soundscapePlaying) {
+      const engine = getSoundEngine();
+      if (patch.soundscape === SoundscapeType.OFF) {
+        engine.stop();
+        setSoundscapePlaying(false);
+      } else {
+        engine.start(patch.soundscape);
+        setSoundscapePlaying(engine.isPlaying);
+      }
+    }
+    try {
+      await dihnApi.updateFocusProfile(patch);
+      await refreshBoard();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر حفظ الإعداد حالياً.',
+      );
+    }
+  };
+
+  const handleSelectEnergy = async (energy: EnergyState) => {
+    await dihnApi.setLiveEnergy(energy);
+    await refreshBoard();
+    showToast(`تم ضبط إيقاعك على: ${ENERGY_LABELS[energy]}`);
+  };
+
+  const handleCycleEnergy = async () => {
+    const current = board?.focusProfile.currentEnergy ?? EnergyState.STEADY;
+    const next = ENERGY_CYCLE[(ENERGY_CYCLE.indexOf(current) + 1) % ENERGY_CYCLE.length];
+    await handleSelectEnergy(next);
+  };
+
   const handleSubmitDump = async (rawText: string, source: BrainDumpSource) => {
     setSubmittingDump(true);
     try {
@@ -163,7 +310,7 @@ export function CockpitWorkspace() {
       await refreshBoard();
       if (res.overflowedToLaterCount > 0) {
         showToast(
-          `اليوم مكتمل (٣/٣) لحماية تركيزك — حُفظت ${res.overflowedToLaterCount} مهام في «لاحقاً».`,
+          `اليوم مكتمل (${board?.focusCapMax ?? 3}/${board?.focusCapMax ?? 3}) لحماية تركيزك — حُفظت ${res.overflowedToLaterCount} مهام في «لاحقاً».`,
         );
       } else {
         showToast('تم تفريغ الأفكار وترتيبها بهدوء.');
@@ -173,10 +320,37 @@ export function CockpitWorkspace() {
     }
   };
 
+  const handleSubmitQuickTask = async (title: string) => {
+    setSubmittingDump(true);
+    try {
+      await dihnApi.createQuickTask({ title });
+      await refreshBoard();
+      showToast('أُضيفت المهمة مباشرة بدون تعقيد.');
+    } finally {
+      setSubmittingDump(false);
+    }
+  };
+
+  const handleSubmitQuickNote = async (text: string) => {
+    setSubmittingDump(true);
+    try {
+      const isUrl = /^https?:\/\/\S+$/i.test(text);
+      await dihnApi.parkCapture(
+        isUrl ? { url: text } : { title: text },
+      );
+      await refreshBoard();
+      setActiveTab('vault');
+      showToast('حُفظت في خزنة الذاكرة بهدوء.');
+    } finally {
+      setSubmittingDump(false);
+    }
+  };
+
   const handleQuickMoveTask = async (task: TaskDto, nextBucket: TaskBucket) => {
     try {
+      const cap = board?.focusCapMax ?? 3;
       const swapWithTaskId =
-        nextBucket === TaskBucket.TODAY && board && board.focusCapCount >= 3
+        nextBucket === TaskBucket.TODAY && board && board.focusCapCount >= cap
           ? board.todayQueue[board.todayQueue.length - 1]?.id ?? board.nowTask?.id
           : undefined;
       await dihnApi.updateTask(task.id, { bucket: nextBucket, swapWithTaskId });
@@ -202,11 +376,21 @@ export function CockpitWorkspace() {
     );
   };
 
+  const handlePickEasierTask = async () => {
+    const picked = await dihnApi.pickEasierTask();
+    await refreshBoard();
+    if (picked) {
+      showToast(`بدّلنا إلى خطوة أخف: «${picked.title}»`);
+    } else {
+      showToast('لا توجد مهمة أخرى أخف حالياً.');
+    }
+  };
+
   const handleDrifted = async (distractionText?: string) => {
     const res = await dihnApi.drifted(distractionText);
     await refreshBoard();
     if (res.parkedCapture) {
-      setActiveTab('parking');
+      setActiveTab('vault');
       const captureId = res.parkedCapture.id;
       showToast(res.refocusMessage, async () => {
         await dihnApi.deleteCapture(captureId);
@@ -243,11 +427,20 @@ export function CockpitWorkspace() {
           (g) => g.id === linkedGoalId && g.horizon === GoalHorizon.LONG,
         ),
       );
+    const tone = board?.focusProfile.coachingTone ?? CoachingTone.WARM;
 
     await dihnApi.updateTask(taskId, { bucket: TaskBucket.DONE });
+    if (soundscapePlaying) {
+      getSoundEngine().stop();
+      setSoundscapePlaying(false);
+    }
+    playWinCelebrationChime();
+    setCelebratingWin(true);
+    setTimeout(() => setCelebratingWin(false), 700);
     await refreshBoard();
+
     showToast(
-      `أحسنت! أُنجزت "${finishedTitle}".`,
+      getTaskCompletedMessage(tone, finishedTitle),
       async () => {
         await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
         await refreshBoard();
@@ -259,6 +452,12 @@ export function CockpitWorkspace() {
           }
         : undefined,
     );
+  };
+
+  const handleUndoDoneTask = async (task: TaskDto) => {
+    await dihnApi.updateTask(task.id, { bucket: TaskBucket.TODAY });
+    await refreshBoard();
+    showToast(`أعدنا «${task.title}» إلى قائمة اليوم.`);
   };
 
   const handleSavePoint = async (
@@ -276,7 +475,10 @@ export function CockpitWorkspace() {
   };
 
   const parkTaskWithUndo = async (task: TaskDto, message: string) => {
-    const capture = await dihnApi.parkCapture(task.title);
+    const capture = await dihnApi.parkCapture({
+      title: task.title,
+      goalId: task.goalId,
+    });
     await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
     await refreshBoard();
     showToast(message, async () => {
@@ -299,7 +501,7 @@ export function CockpitWorkspace() {
           }
         : null,
     );
-    await parkTaskWithUndo(task, 'نُقلت إلى موقف الأفكار.');
+    await parkTaskWithUndo(task, 'نُقلت إلى خزنة الذاكرة.');
   };
 
   const handleLinkGoal = async (taskId: string, goalId: string | null) => {
@@ -323,35 +525,56 @@ export function CockpitWorkspace() {
     await refreshBoard();
   };
 
+  const handlePullCheckpointTask = async (taskId: string) => {
+    await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
+    await refreshBoard();
+    showToast('تم وضع المهمة القريبة في بؤرة «الآن».');
+  };
+
   const handlePullLaterToToday = async (task: TaskDto, swapTaskId?: string) => {
     await dihnApi.updateTask(task.id, {
       bucket: TaskBucket.TODAY,
       swapWithTaskId: swapTaskId,
     });
     await refreshBoard();
-    setActiveTab('today');
     showToast('تم نقل المهمة إلى اليوم.');
   };
 
   const handlePromoteCapture = async (captureId: string) => {
     await dihnApi.promoteCapture(captureId);
     await refreshBoard();
-    showToast('تحولت الفكرة إلى مهمة مع خطوة بداية دقيقتين.');
+    showToast('تحولت الفكرة إلى مهمة مع بقاء المذكرة مرتبطة بها.');
   };
 
   const handleDeleteCapture = async (captureId: string) => {
     await dihnApi.deleteCapture(captureId);
     await refreshBoard();
-    showToast('تمت إزالة الفكرة من موقف الأفكار.');
+    showToast('تمت إزالة المذكرة من خزنة الذاكرة.');
   };
 
-  const handleParkCapture = async (input: string) => {
-    const trimmed = input.trim();
-    if (!trimmed) return;
-    const isUrl = /^https?:\/\/\S+$/i.test(trimmed);
-    await dihnApi.parkCapture(isUrl ? undefined : trimmed, isUrl ? trimmed : undefined);
+  const handleParkNote = async (payload: {
+    title: string;
+    body?: string | null;
+    url?: string | null;
+    goalId?: string | null;
+  }) => {
+    await dihnApi.parkCapture(payload);
     await refreshBoard();
-    showToast('حُفظت في موقف الأفكار بهدوء.');
+    showToast('حُفظت في خزنة الذاكرة بهدوء.');
+  };
+
+  const handleUpdateNote = async (
+    noteId: string,
+    payload: {
+      title?: string;
+      body?: string | null;
+      url?: string | null;
+      goalId?: string | null;
+      isPinned?: boolean;
+    },
+  ) => {
+    await dihnApi.updateMemoryNote(noteId, payload);
+    await refreshBoard();
   };
 
   const handleSaveNightBrief = async (payload: {
@@ -361,7 +584,7 @@ export function CockpitWorkspace() {
   }) => {
     await dihnApi.upsertNightBrief(payload);
     await refreshBoard();
-    showToast('حُفظت خطة غدٍ وستظهر عند الفجر (٤:٠٠ ص).');
+    showToast('حُفظت خطة غدٍ وستظهر عند الفجر.');
   };
 
   const handleClearNightBrief = async () => {
@@ -378,7 +601,7 @@ export function CockpitWorkspace() {
     const created = await dihnApi.createGoal({ title, horizon, targetAt });
     await refreshBoard();
     if (created.status === GoalStatus.PAUSED) {
-      showToast('الأهداف النشطة مكتملة (٣/٣) — وُضع الهدف الجديد على الرف بهدوء.');
+      showToast('الأهداف النشطة مكتملة — وُضع الهدف الجديد على الرف بهدوء.');
     } else {
       showToast('تمت إضافة الهدف.');
     }
@@ -387,8 +610,7 @@ export function CockpitWorkspace() {
   const handleGoalNextStep = async (goalId: string) => {
     await dihnApi.generateGoalNextStep(goalId);
     await refreshBoard();
-    setActiveTab('later');
-    showToast('أُضيفت الخطوة المقترحة في «لاحقاً» لحماية حد اليوم (٣/٣).');
+    showToast('أُضيفت الخطوة المقترحة في «لاحقاً».');
   };
 
   const handleSwapGoalToSpotlight = async (
@@ -427,7 +649,14 @@ export function CockpitWorkspace() {
 
   const handleUpdateTask = async (
     taskId: string,
-    payload: { title: string; entryStep: string; estimatedMinutes: number },
+    payload: {
+      title: string;
+      entryStep: string;
+      estimatedMinutes: number;
+      energyCost?: TaskEnergyCost;
+      goalId?: string | null;
+      dueAt?: string | null;
+    },
   ) => {
     await runSafeMutation(async () => {
       await dihnApi.updateTask(taskId, payload);
@@ -463,6 +692,12 @@ export function CockpitWorkspace() {
     }, 'تعذر حذف الهدف.');
   };
 
+  const handleSweepAllStale = async (action: StaleSweepAction) => {
+    const res = await dihnApi.sweepStaleTasks(action);
+    await refreshBoard();
+    showToast(`تم ترتيب ${res.affectedCount} مهام سابقة بنظافة.`);
+  };
+
   const handleKeepYesterday = async (taskId: string) => {
     await dihnApi.updateTask(taskId, {});
     await refreshBoard();
@@ -470,7 +705,7 @@ export function CockpitWorkspace() {
   };
 
   const handleParkYesterday = async (task: TaskDto) => {
-    await parkTaskWithUndo(task, 'نُقلت المهمة إلى «موقف الأفكار».');
+    await parkTaskWithUndo(task, 'نُقلت المهمة إلى «خزنة الذاكرة».');
   };
 
   const handleLetGoYesterday = async (task: TaskDto) => {
@@ -494,16 +729,36 @@ export function CockpitWorkspace() {
       mode,
       plannedSeconds,
     });
+    if (
+      board?.focusProfile.autoPlayAudioOnFocus &&
+      board.focusProfile.soundscape !== SoundscapeType.OFF
+    ) {
+      const engine = getSoundEngine();
+      engine.start(board.focusProfile.soundscape);
+      setSoundscapePlaying(engine.isPlaying);
+    }
     await refreshBoard();
   };
 
   const handlePauseSession = async (sessionId: string) => {
     await dihnApi.pauseFocusSession(sessionId);
+    if (soundscapePlaying) {
+      getSoundEngine().stop();
+      setSoundscapePlaying(false);
+    }
     await refreshBoard();
   };
 
   const handleResumeSession = async (sessionId: string) => {
     await dihnApi.resumeFocusSession(sessionId);
+    if (
+      board?.focusProfile.autoPlayAudioOnFocus &&
+      board.focusProfile.soundscape !== SoundscapeType.OFF
+    ) {
+      const engine = getSoundEngine();
+      engine.start(board.focusProfile.soundscape);
+      setSoundscapePlaying(engine.isPlaying);
+    }
     await refreshBoard();
   };
 
@@ -521,6 +776,10 @@ export function CockpitWorkspace() {
     opts?: { status?: FocusSessionStatus; overrideMinutes?: number },
   ) => {
     const finished = await dihnApi.finishFocusSession(sessionId, opts);
+    if (soundscapePlaying) {
+      getSoundEngine().stop();
+      setSoundscapePlaying(false);
+    }
     await refreshBoard();
     if (finished.actualSeconds >= 60) {
       const mins = Math.max(1, Math.round(finished.actualSeconds / 60));
@@ -570,12 +829,36 @@ export function CockpitWorkspace() {
     showToast('تم حذف المفتاح.');
   };
 
-  const upcomingForNow =
-    board?.nowTask && board.upcomingCheckpoints
-      ? board.upcomingCheckpoints.find(
-          (c) => c.kind === 'TASK' && c.id === board.nowTask?.id,
-        )
-      : undefined;
+  const handleOnboardingComplete = async (payload: {
+    coachingTone: CoachingTone;
+    sensoryTheme: SensoryTheme;
+    timerStyle: VisualTimerStyle;
+    soundscape: SoundscapeType;
+    currentEnergy: EnergyState;
+    firstDumpText?: string;
+  }) => {
+    applyThemeToDocument(payload.sensoryTheme);
+    await dihnApi.updateFocusProfile({
+      coachingTone: payload.coachingTone,
+      sensoryTheme: payload.sensoryTheme,
+      timerStyle: payload.timerStyle,
+      soundscape: payload.soundscape,
+      currentEnergy: payload.currentEnergy,
+      onboardingCompleted: true,
+    });
+    if (payload.firstDumpText) {
+      await dihnApi.submitBrainDump(payload.firstDumpText, BrainDumpSource.TEXT);
+    }
+    setOnboardingOverrideOpen(false);
+    await refreshBoard();
+    showToast('مساحتك جاهزة على مقاسك الآن!');
+  };
+
+  const handleOnboardingSkip = async () => {
+    await dihnApi.updateFocusProfile({ onboardingCompleted: true });
+    setOnboardingOverrideOpen(false);
+    await refreshBoard();
+  };
 
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
@@ -587,66 +870,110 @@ export function CockpitWorkspace() {
       )
     : [];
 
+  const profile = board?.focusProfile;
+  const currentEnergy = profile?.currentEnergy ?? EnergyState.STEADY;
+  const showEveningWindDown = Boolean(
+    board &&
+      profile &&
+      localHour !== null &&
+      localHour >= profile.eveningWindDownHour &&
+      !eveningDismissed,
+  );
+  const hasEasierCandidate = Boolean(
+    board && (board.todayQueue.length > 0 || board.later.length > 0),
+  );
+  const showOnboarding = Boolean(
+    board && (!board.focusProfile.onboardingCompleted || onboardingOverrideOpen),
+  );
+
+  const EnergyIcon =
+    currentEnergy === EnergyState.HEAVY
+      ? Battery
+      : currentEnergy === EnergyState.FLOW
+        ? Flame
+        : BatteryCharging;
+
   return (
-    <main className="min-h-screen px-3 py-4 sm:px-8 sm:py-10">
-      <div className="max-w-5xl mx-auto space-y-4 sm:space-y-7">
-        {/* Top Identity + Brain Dump Capture (hidden in Tunnel Focus) */}
+    <main className="min-h-screen px-3 py-4 sm:px-8 sm:py-8">
+      <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
+        {/* Top Calm Identity + Live Energy + Search + Pulse + Settings */}
         {!inTunnel ? (
           <header className="space-y-3 sm:space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-              <div className="flex items-baseline gap-3">
-                <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[#FAF6F8]">
-                  ذِهن
-                </span>
-                <span className="text-xs text-[#9E9398]">مساعدك التنفيذي الخارجي</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8E8388]">
-                {currentUser ? (
-                  <span className="hidden sm:inline text-[#C8BFC3] px-2">
-                    أهلاً، {currentUser.name}
+              <div className="space-y-0.5">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
+                    ذِهن
                   </span>
-                ) : null}
+                  <span className="text-xs text-[var(--text-muted)]">
+                    {localHour !== null && profile
+                      ? getGreeting(profile.coachingTone, currentUser?.name, localHour)
+                      : 'مساعدك التنفيذي الخارجي'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setNightBriefOpen(true)}
-                  title="إغلاق المساء — تهيئة أول خطوة لغدٍ"
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#D8CFD3] smooth-t"
+                  onClick={() => void handleCycleEnergy()}
+                  title="تبديل حالة الطاقة الحالية"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-primary)] font-medium smooth-t"
                 >
-                  <Moon className="w-3.5 h-3.5 text-[#5EEAD4]" />
-                  <span>إغلاق المساء</span>
-                  {board?.pendingNightBrief ? (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-[#5EEAD4]"
-                      title="خطة غدٍ جاهزة"
-                    />
-                  ) : null}
+                  <EnergyIcon
+                    className="w-3.5 h-3.5"
+                    style={{
+                      color:
+                        currentEnergy === EnergyState.HEAVY
+                          ? 'var(--win-text)'
+                          : currentEnergy === EnergyState.FLOW
+                            ? 'var(--accent)'
+                            : 'var(--text-secondary)',
+                    }}
+                  />
+                  <span>{ENERGY_LABELS[currentEnergy]}</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>بحث</span>
+                  <kbd className="hidden md:inline text-[10px] opacity-70 font-mono">
+                    Ctrl+K
+                  </kbd>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPulseOpen(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
+                >
+                  <Activity className="w-3.5 h-3.5" style={{ color: 'var(--win-text)' }} />
+                  <span>
+                    {board?.doneToday.length ?? 0} إنجاز •{' '}
+                    {focusStats?.todayMinutes ?? 0} د
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#D8CFD3] smooth-t"
+                  aria-label="الإعدادات"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t relative"
                 >
                   <Settings className="w-3.5 h-3.5" />
-                  <span>مفاتيح AI</span>
+                  <span className="hidden sm:inline">التخصيص</span>
                   {aiKeys.length > 0 && !hasAnyAiKey ? (
                     <span
-                      className="w-1.5 h-1.5 rounded-full bg-[#E09F3E]"
-                      title="أضف مفتاح AI مجاني لتحسين الترتيب"
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ background: 'var(--amber)' }}
+                      title="يمكنك إضافة مفتاح AI مجاني من الإعدادات"
                     />
                   ) : null}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  title="تسجيل الخروج"
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#E12D48]/15 hover:text-[#FDA4AF] border border-white/[0.08] text-[#B8AEB3] smooth-t"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>خروج</span>
-                </button>
-                <kbd className="hidden md:inline px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono">
-                  Ctrl+K
-                </kbd>
               </div>
             </div>
 
@@ -657,6 +984,8 @@ export function CockpitWorkspace() {
                 board ? [...board.goals.spotlight, ...board.goals.paused] : []
               }
               onSubmitDump={handleSubmitDump}
+              onSubmitQuickTask={handleSubmitQuickTask}
+              onSubmitQuickNote={handleSubmitQuickNote}
               onDismissTriage={() => setLastTriage(null)}
               onQuickMoveTask={handleQuickMoveTask}
               onMoveToParking={handleMoveToParking}
@@ -666,31 +995,37 @@ export function CockpitWorkspace() {
         ) : null}
 
         {errorMsg ? (
-          <div className="rounded-2xl p-4 bg-[#E12D48]/12 border border-[#E12D48]/35 text-xs flex items-center justify-between gap-3">
-            <span className="text-[#FDA4AF]">{errorMsg}</span>
+          <div
+            className="rounded-2xl p-4 border text-xs flex items-center justify-between gap-3"
+            style={{
+              background: 'var(--accent-soft)',
+              borderColor: 'var(--accent-border)',
+            }}
+          >
+            <span style={{ color: 'var(--accent-text)' }}>{errorMsg}</span>
             <button
               type="button"
               onClick={() => {
                 setLoading(true);
                 void refreshBoard();
               }}
-              className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold"
+              className="px-3 py-1.5 rounded-lg cta-primary font-semibold"
             >
               إعادة المحاولة
             </button>
           </div>
         ) : null}
 
-        {loading || !board ? (
+        {loading || !board || !profile ? (
           <div className="space-y-4">
             {slowLoad ? (
-              <div className="rounded-2xl px-4 py-2.5 bg-white/[0.04] border border-white/10 text-xs text-[#C8BFC3] text-center">
+              <div className="rounded-2xl px-4 py-2.5 surface-card text-xs text-[var(--text-secondary)] text-center">
                 جاري إيقاظ الخادم بهدوء... قد يستغرق الأمر بضع ثوانٍ عند أول فتح.
               </div>
             ) : null}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8">
-              <div className="lg:col-span-7 focus-monolith rounded-2xl sm:rounded-3xl h-72 sm:h-80 animate-pulse" />
-              <div className="lg:col-span-5 safety-rail rounded-2xl sm:rounded-3xl h-72 sm:h-80 animate-pulse" />
+              <div className="lg:col-span-7 surface-monolith rounded-2xl sm:rounded-3xl h-72 sm:h-80 animate-pulse" />
+              <div className="lg:col-span-5 surface-rail rounded-2xl sm:rounded-3xl h-72 sm:h-80 animate-pulse" />
             </div>
           </div>
         ) : inTunnel ? (
@@ -699,7 +1034,7 @@ export function CockpitWorkspace() {
               <button
                 type="button"
                 onClick={() => setTunnelMode(false)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-[#D8CFD3] smooth-t"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] smooth-t"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
                 <span>خروج من النفق (Esc)</span>
@@ -707,16 +1042,21 @@ export function CockpitWorkspace() {
             </div>
             <NowFocusMonolith
               nowTask={board.nowTask}
-              upcomingHoursLabel={
-                upcomingForNow
-                  ? `متابعة خلال ${upcomingForNow.hoursRemaining} ساعة`
-                  : null
-              }
+              goals={[...board.goals.spotlight, ...board.goals.paused]}
+              upcomingCheckpoints={board.upcomingCheckpoints}
+              latestWorkspaceSavePoint={board.latestWorkspaceSavePoint}
               activeSession={focusStats?.activeSession ?? null}
+              focusProfile={profile}
+              isCurrentlyPeakWindow={Boolean(focusStats?.isCurrentlyPeakWindow)}
+              hasEasierCandidate={hasEasierCandidate}
               focusDimmed={Boolean(isFocusDimmed)}
               tunnelMode={true}
-              morningEnergy={board.activeNightBrief?.morningEnergy ?? null}
+              soundscapePlaying={soundscapePlaying}
+              celebratingWin={celebratingWin}
               onToggleTunnelMode={() => setTunnelMode(false)}
+              onToggleSoundscape={handleToggleSoundscape}
+              onPickEasierTask={handlePickEasierTask}
+              onPullCheckpointTask={handlePullCheckpointTask}
               onSavePoint={handleSavePoint}
               onStartSession={handleStartSession}
               onPauseSession={handlePauseSession}
@@ -733,72 +1073,162 @@ export function CockpitWorkspace() {
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
-            <div className="lg:col-span-7 space-y-3 sm:space-y-4">
-              <NowFocusMonolith
-                nowTask={board.nowTask}
-                upcomingHoursLabel={
-                  upcomingForNow
-                    ? `متابعة خلال ${upcomingForNow.hoursRemaining} ساعة`
-                    : null
-                }
-                activeSession={focusStats?.activeSession ?? null}
-                focusDimmed={Boolean(isFocusDimmed)}
-                tunnelMode={false}
-                morningEnergy={board.activeNightBrief?.morningEnergy ?? null}
-                onToggleTunnelMode={() => setTunnelMode(true)}
-                onSavePoint={handleSavePoint}
-                onStartSession={handleStartSession}
-                onPauseSession={handlePauseSession}
-                onResumeSession={handleResumeSession}
-                onExtendSession={handleExtendSession}
-                onFinishSession={handleFinishSession}
-                onStuck={handleStuck}
-                onDrifted={handleDrifted}
-                onOpenClose10={handleOpenClose10}
-                onToggleMicroStep={handleToggleMicroStep}
-                onCompleteTask={handleCompleteTask}
-                onUpdateTask={handleUpdateTask}
-                onDeleteTask={handleDeleteTask}
-              />
+          <div className="space-y-4 sm:space-y-5">
+            <DailyFlowBanner
+              coachingTone={profile.coachingTone}
+              currentEnergy={profile.currentEnergy}
+              needsDailyLaunch={board.needsDailyLaunch && !dailyLaunchDismissed}
+              daysSinceLastActivity={board.daysSinceLastActivity}
+              staleTasks={board.staleYesterday}
+              activeNightBrief={board.activeNightBrief}
+              pendingNightBrief={board.pendingNightBrief}
+              nowTask={board.nowTask}
+              showEveningWindDown={showEveningWindDown}
+              doneTodayCount={board.doneToday.length}
+              todayFocusMinutes={focusStats?.todayMinutes ?? 0}
+              onSelectEnergy={handleSelectEnergy}
+              onSweepAllStale={handleSweepAllStale}
+              onKeepSingleStale={handleKeepYesterday}
+              onParkSingleStale={handleParkYesterday}
+              onLetGoSingleStale={handleLetGoYesterday}
+              onDismissDailyLaunch={() => setDailyLaunchDismissed(true)}
+              onDismissEvening={() => setEveningDismissed(true)}
+              onOpenNightBrief={() => setNightBriefOpen(true)}
+              onStartSpark={() =>
+                handleStartSession(FocusSessionMode.SPARK, 120, false)
+              }
+            />
 
-              <ZeroShameWhisper
-                staleTasks={board.staleYesterday}
-                onKeepToday={handleKeepYesterday}
-                onParkTask={handleParkYesterday}
-                onLetGo={handleLetGoYesterday}
-              />
-            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-7 items-start">
+              <div className="lg:col-span-7">
+                <NowFocusMonolith
+                  nowTask={board.nowTask}
+                  goals={[...board.goals.spotlight, ...board.goals.paused]}
+                  upcomingCheckpoints={board.upcomingCheckpoints}
+                  latestWorkspaceSavePoint={board.latestWorkspaceSavePoint}
+                  activeSession={focusStats?.activeSession ?? null}
+                  focusProfile={profile}
+                  isCurrentlyPeakWindow={Boolean(focusStats?.isCurrentlyPeakWindow)}
+                  hasEasierCandidate={hasEasierCandidate}
+                  focusDimmed={Boolean(isFocusDimmed)}
+                  tunnelMode={false}
+                  soundscapePlaying={soundscapePlaying}
+                  celebratingWin={celebratingWin}
+                  onToggleTunnelMode={() => setTunnelMode(true)}
+                  onToggleSoundscape={handleToggleSoundscape}
+                  onPickEasierTask={handlePickEasierTask}
+                  onPullCheckpointTask={handlePullCheckpointTask}
+                  onSavePoint={handleSavePoint}
+                  onStartSession={handleStartSession}
+                  onPauseSession={handlePauseSession}
+                  onResumeSession={handleResumeSession}
+                  onExtendSession={handleExtendSession}
+                  onFinishSession={handleFinishSession}
+                  onStuck={handleStuck}
+                  onDrifted={handleDrifted}
+                  onOpenClose10={handleOpenClose10}
+                  onToggleMicroStep={handleToggleMicroStep}
+                  onCompleteTask={handleCompleteTask}
+                  onUpdateTask={handleUpdateTask}
+                  onDeleteTask={handleDeleteTask}
+                />
+              </div>
 
-            <div className="lg:col-span-5">
-              <SafetyRail
-                board={board}
-                focusStats={focusStats}
-                dimmed={Boolean(isFocusDimmed)}
-                activeTab={activeTab}
-                onTabChange={setActiveTab}
-                onSavePoint={handleSavePoint}
-                onPromoteTaskToNow={handlePromoteTaskToNow}
-                onPullLaterToToday={handlePullLaterToToday}
-                onParkCapture={handleParkCapture}
-                onPromoteCapture={handlePromoteCapture}
-                onDeleteCapture={handleDeleteCapture}
-                onCreateGoal={handleCreateGoal}
-                onGoalNextStep={handleGoalNextStep}
-                onSwapGoalToSpotlight={handleSwapGoalToSpotlight}
-                onCompleteGoal={handleCompleteGoal}
-                onUpdateTask={handleUpdateTask}
-                onDeleteTask={handleDeleteTask}
-                onUpdateGoal={handleUpdateGoal}
-                onDeleteGoal={handleDeleteGoal}
-                onCreateRecurringStep={handleCreateRecurringStep}
-                onToggleRecurringStep={handleToggleRecurringStep}
-                onDeleteRecurringStep={handleDeleteRecurringStep}
-              />
+              <div className="lg:col-span-5">
+                <SafetyRail
+                  board={board}
+                  dimmed={Boolean(isFocusDimmed)}
+                  activeTab={activeTab}
+                  highlightedNoteId={highlightedNoteId}
+                  onTabChange={(tab) => {
+                    setActiveTab(tab);
+                    if (tab !== 'vault') setHighlightedNoteId(null);
+                  }}
+                  onPromoteTaskToNow={handlePromoteTaskToNow}
+                  onPullLaterToToday={handlePullLaterToToday}
+                  onUndoDoneTask={handleUndoDoneTask}
+                  onParkNote={handleParkNote}
+                  onUpdateNote={handleUpdateNote}
+                  onPromoteCapture={handlePromoteCapture}
+                  onDeleteCapture={handleDeleteCapture}
+                  onCreateGoal={handleCreateGoal}
+                  onGoalNextStep={handleGoalNextStep}
+                  onSwapGoalToSpotlight={handleSwapGoalToSpotlight}
+                  onCompleteGoal={handleCompleteGoal}
+                  onUpdateTask={handleUpdateTask}
+                  onDeleteTask={handleDeleteTask}
+                  onUpdateGoal={handleUpdateGoal}
+                  onDeleteGoal={handleDeleteGoal}
+                  onCreateRecurringStep={handleCreateRecurringStep}
+                  onToggleRecurringStep={handleToggleRecurringStep}
+                  onDeleteRecurringStep={handleDeleteRecurringStep}
+                />
+              </div>
             </div>
           </div>
         )}
       </div>
+
+      {profile ? (
+        <OnboardingFlow
+          open={showOnboarding}
+          initialTone={profile.coachingTone}
+          initialTheme={profile.sensoryTheme}
+          initialTimerStyle={profile.timerStyle}
+          initialSoundscape={profile.soundscape}
+          initialEnergy={profile.currentEnergy}
+          onComplete={handleOnboardingComplete}
+          onSkip={handleOnboardingSkip}
+        />
+      ) : null}
+
+      {profile ? (
+        <SettingsDrawer
+          open={settingsOpen}
+          profile={profile}
+          keys={aiKeys}
+          soundVolume={soundVolume}
+          onSoundVolumeChange={(v) => {
+            setSoundVolume(v);
+            getSoundEngine().setVolume(v);
+          }}
+          onClose={() => setSettingsOpen(false)}
+          onUpdateProfile={handleUpdateProfile}
+          onRerunOnboarding={() => setOnboardingOverrideOpen(true)}
+          onSaveKey={handleSaveAiKey}
+          onDeleteKey={handleDeleteAiKey}
+          onLogout={handleLogout}
+        />
+      ) : null}
+
+      <PulseDrawer
+        open={pulseOpen}
+        stats={focusStats}
+        doneToday={board?.doneToday ?? []}
+        hasPendingNightBrief={Boolean(board?.pendingNightBrief)}
+        onClose={() => setPulseOpen(false)}
+        onUndoDoneTask={handleUndoDoneTask}
+        onOpenNightBrief={() => setNightBriefOpen(true)}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onSelectTask={handlePromoteTaskToNow}
+        onSelectNote={(noteId) => {
+          setActiveTab('vault');
+          setHighlightedNoteId(noteId);
+        }}
+        onSelectGoal={() => setActiveTab('plan')}
+        onSetEnergy={handleSelectEnergy}
+        onToggleTunnel={() => {
+          if (board?.nowTask) setTunnelMode((v) => !v);
+        }}
+        onToggleSoundscape={handleToggleSoundscape}
+        onPickEasierTask={handlePickEasierTask}
+        onOpenNightBrief={() => setNightBriefOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       <NightBriefModal
         open={nightBriefOpen}
@@ -809,18 +1239,9 @@ export function CockpitWorkspace() {
         onClear={handleClearNightBrief}
       />
 
-      <AiSettingsModal
-        open={settingsOpen}
-        keys={aiKeys}
-        onClose={() => setSettingsOpen(false)}
-        onSaveKey={handleSaveAiKey}
-        onDeleteKey={handleDeleteAiKey}
-      />
-
-      {/* Non-Shaming Toast with Undo */}
       {toast ? (
-        <div className="toast-in fixed bottom-5 start-5 end-5 sm:start-auto sm:end-6 sm:max-w-sm bg-[#231D21] border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs z-50">
-          <span className="text-[#F4EFF1] leading-relaxed">{toast.message}</span>
+        <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:start-6 z-50 toast-in surface-panel rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs max-w-md">
+          <span className="text-[var(--text-primary)]">{toast.message}</span>
           <div className="flex items-center gap-2 shrink-0">
             {toast.action ? (
               <button
@@ -830,7 +1251,8 @@ export function CockpitWorkspace() {
                   setToast(null);
                   if (run) await run();
                 }}
-                className="font-bold text-[#5EEAD4] hover:underline"
+                className="font-bold hover:underline"
+                style={{ color: 'var(--win-text)' }}
               >
                 {toast.action.label}
               </button>
@@ -839,11 +1261,12 @@ export function CockpitWorkspace() {
               <button
                 type="button"
                 onClick={async () => {
-                  const fn = toast.undo;
+                  const undoFn = toast.undo;
                   setToast(null);
-                  if (fn) await fn();
+                  if (undoFn) await undoFn();
                 }}
-                className="font-bold text-[#FDA4AF] hover:underline"
+                className="font-bold hover:underline"
+                style={{ color: 'var(--accent-text)' }}
               >
                 تراجع
               </button>
@@ -851,9 +1274,9 @@ export function CockpitWorkspace() {
             <button
               type="button"
               onClick={() => setToast(null)}
-              className="text-[#8E8388] hover:text-white"
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
-              ✕
+              إغلاق
             </button>
           </div>
         </div>

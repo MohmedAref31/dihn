@@ -1,5 +1,7 @@
 import {
+  CoachingTone,
   DriftedResponseDto,
+  MemoryNoteKind,
   RefocusSchema,
   SavePointDto,
   TaskBucket,
@@ -8,13 +10,14 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
-  toParkedCaptureDto,
+  toMemoryNoteDto,
   toSavePointDto,
 } from '../../common/mappers/domain-mappers';
 import {
   ParkedCaptureEntity,
   SavePointEntity,
   TaskEntity,
+  WorkspaceEntity,
 } from '../../database/entities/index';
 import { AiPrompts } from '../ai/ai-prompts';
 import { AiRouterService } from '../ai/ai-router.service';
@@ -23,6 +26,8 @@ import { CreateSavePointDto, DriftedDto } from './focus.dto';
 @Injectable()
 export class FocusService {
   constructor(
+    @InjectRepository(WorkspaceEntity)
+    private readonly workspaceRepo: Repository<WorkspaceEntity>,
     @InjectRepository(TaskEntity)
     private readonly taskRepo: Repository<TaskEntity>,
     @InjectRepository(ParkedCaptureEntity)
@@ -33,16 +38,26 @@ export class FocusService {
   ) {}
 
   async drifted(workspaceId: string, dto: DriftedDto): Promise<DriftedResponseDto> {
-    const nowTask = await this.taskRepo.findOne({
-      where: { workspaceId, bucket: TaskBucket.NOW },
-    });
+    const [ws, nowTask] = await Promise.all([
+      this.workspaceRepo.findOne({ where: { id: workspaceId } }),
+      this.taskRepo.findOne({
+        where: { workspaceId, bucket: TaskBucket.NOW },
+      }),
+    ]);
 
+    const coachingTone = ws?.coachingTone ?? CoachingTone.WARM;
     const trimmed = dto.distractionText?.trim();
+    const urlMatch = trimmed?.match(/https?:\/\/[^\s]+/i)?.[0] ?? null;
     const savedCapture = trimmed
       ? await this.parkedRepo.save(
           this.parkedRepo.create({
             workspaceId,
-            title: trimmed,
+            title: trimmed.slice(0, 240),
+            url: urlMatch,
+            kind: MemoryNoteKind.DISTRACTION,
+            tags: ['تشتّت'],
+            goalId: nowTask?.goalId ?? null,
+            linkedTaskId: null,
             promotedTaskId: null,
           }),
         )
@@ -50,14 +65,14 @@ export class FocusService {
 
     const nowTitle = nowTask?.title ?? 'مهمتك الحالية';
     const aiResult = await this.aiRouter.completeStructured(
-      AiPrompts.refocus(nowTitle, trimmed),
+      AiPrompts.refocus(nowTitle, trimmed, coachingTone),
       RefocusSchema,
-      { workspaceId, fallbackInput: { taskTitle: nowTitle } },
+      { workspaceId, fallbackInput: { taskTitle: nowTitle, coachingTone } },
     );
 
     return {
       refocusMessage: aiResult.data.refocusMessage,
-      parkedCapture: savedCapture ? toParkedCaptureDto(savedCapture) : null,
+      parkedCapture: savedCapture ? toMemoryNoteDto(savedCapture) : null,
     };
   }
 

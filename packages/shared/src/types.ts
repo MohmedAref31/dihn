@@ -1,13 +1,21 @@
 import {
   BrainDumpSource,
+  CoachingTone,
+  EnergyState,
   FocusSessionMode,
   FocusSessionStatus,
   GoalHorizon,
   GoalStatus,
+  MemoryNoteKind,
   MicroStepKind,
   MorningEnergy,
   RecurrenceCadence,
+  SensoryTheme,
+  SoundscapeType,
   TaskBucket,
+  TaskEnergyCost,
+  VisualTimerStyle,
+  WorkweekPreset,
 } from './enums';
 
 export interface MicroStepDto {
@@ -25,6 +33,43 @@ export interface SavePointDto {
   taskTitle: string;
   recapText: string;
   nextTwoMinStep: string;
+  createdAt: string;
+}
+
+export interface LinkedMemoryNoteSummaryDto {
+  id: string;
+  title: string;
+  body: string | null;
+  url: string | null;
+  kind: MemoryNoteKind;
+  tags: string[];
+}
+
+export interface MemoryNoteDto {
+  id: string;
+  title: string;
+  body: string | null;
+  url: string | null;
+  kind: MemoryNoteKind;
+  tags: string[];
+  goalId: string | null;
+  goalTitle: string | null;
+  linkedTaskId: string | null;
+  linkedTaskTitle: string | null;
+  promotedTaskId: string | null;
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ParkedCaptureDto = MemoryNoteDto;
+
+export interface BrainDumpHistoryItemDto {
+  id: string;
+  rawText: string;
+  source: BrainDumpSource;
+  summary: string;
+  providerUsed: string;
   createdAt: string;
 }
 
@@ -49,6 +94,7 @@ export interface GoalDto {
   checkpointAt: string | null;
   completedStepsCount: number;
   openTasksCount: number;
+  linkedNotesCount: number;
   recurringSteps: RecurringStepDto[];
   createdAt: string;
 }
@@ -63,6 +109,7 @@ export interface TaskDto {
   bucket: TaskBucket;
   entryStep: string;
   estimatedMinutes: number;
+  energyCost: TaskEnergyCost;
   dueAt: string | null;
   checkpointAt: string | null;
   sortOrder: number;
@@ -71,14 +118,7 @@ export interface TaskDto {
   createdAt: string;
   wrapUpSteps: MicroStepDto[];
   latestSavePoint: SavePointDto | null;
-}
-
-export interface ParkedCaptureDto {
-  id: string;
-  title: string;
-  url: string | null;
-  promotedTaskId: string | null;
-  createdAt: string;
+  linkedNotes: LinkedMemoryNoteSummaryDto[];
 }
 
 export interface NightBriefDto {
@@ -100,11 +140,35 @@ export interface CheckpointItemDto {
   hoursRemaining: number;
 }
 
+export interface FocusProfileDto {
+  coachingTone: CoachingTone;
+  sensoryTheme: SensoryTheme;
+  timerStyle: VisualTimerStyle;
+  soundscape: SoundscapeType;
+  autoPlayAudioOnFocus: boolean;
+  defaultFocusMinutes: number;
+  hyperfocusCheckMinutes: number | null;
+  eveningWindDownHour: number;
+  logicalDayStartHour: number;
+  workweekPreset: WorkweekPreset;
+  maxTodayCap: number;
+  maxSpotlightGoals: number;
+  currentEnergy: EnergyState;
+  currentEnergyUpdatedAt: string | null;
+  dopamineMenu: string[];
+  notificationsEnabled: boolean;
+  onboardingCompleted: boolean;
+}
+
 export interface CockpitBoardDto {
+  focusProfile: FocusProfileDto;
   nowTask: TaskDto | null;
   todayQueue: TaskDto[];
   later: TaskDto[];
-  parkingLot: ParkedCaptureDto[];
+  doneToday: TaskDto[];
+  parkingLot: MemoryNoteDto[];
+  memoryNotes: MemoryNoteDto[];
+  recentDumps: BrainDumpHistoryItemDto[];
   goals: {
     spotlight: GoalDto[];
     paused: GoalDto[];
@@ -113,6 +177,10 @@ export interface CockpitBoardDto {
   staleYesterday: TaskDto[];
   latestWorkspaceSavePoint: SavePointDto | null;
   focusCapCount: number;
+  focusCapMax: number;
+  spotlightGoalsCapMax: number;
+  needsDailyLaunch: boolean;
+  daysSinceLastActivity: number;
   activeNightBrief: NightBriefDto | null;
   pendingNightBrief: NightBriefDto | null;
 }
@@ -122,7 +190,7 @@ export interface BrainDumpResultDto {
   summary: string;
   providerUsed: string;
   createdTasks: TaskDto[];
-  createdParkedCaptures: ParkedCaptureDto[];
+  createdParkedCaptures: MemoryNoteDto[];
   createdGoals: GoalDto[];
   overflowedToLaterCount: number;
   pausedGoalsCount: number;
@@ -130,7 +198,7 @@ export interface BrainDumpResultDto {
 
 export interface DriftedResponseDto {
   refocusMessage: string;
-  parkedCapture: ParkedCaptureDto | null;
+  parkedCapture: MemoryNoteDto | null;
 }
 
 export interface CreateBrainDumpRequest {
@@ -175,9 +243,18 @@ export interface FocusStatsDto {
   todaySessionsCount: number;
   activeDaysLast7: number;
   peakWindowLabelAr: string | null;
+  isCurrentlyPeakWindow: boolean;
   last7Days: DailyFocusBucketDto[];
   byGoal: GoalFocusBreakdownDto[];
   recentSessions: FocusSessionDto[];
+}
+
+export interface UnifiedSearchResultDto {
+  tasks: TaskDto[];
+  goals: GoalDto[];
+  memoryNotes: MemoryNoteDto[];
+  brainDumps: BrainDumpHistoryItemDto[];
+  savePoints: SavePointDto[];
 }
 
 export type AiProviderName = 'gemini' | 'groq' | 'openrouter';

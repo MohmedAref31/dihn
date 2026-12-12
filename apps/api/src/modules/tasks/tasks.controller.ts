@@ -10,7 +10,12 @@ import {
   Post,
 } from '@nestjs/common';
 import { WorkspaceContextService } from '../../common/context/workspace-context.service';
-import { ToggleMicroStepDto, UpdateTaskDto } from './tasks.dto';
+import {
+  CreateTaskDto,
+  SweepStaleTasksDto,
+  ToggleMicroStepDto,
+  UpdateTaskDto,
+} from './tasks.dto';
 import { TasksService } from './tasks.service';
 
 @Controller('tasks')
@@ -24,6 +29,30 @@ export class TasksController {
   getBoard(@Headers() headers: Record<string, string | string[] | undefined>) {
     const { workspaceId, timezone } = this.workspaceContext.resolveFromHeaders(headers);
     return this.tasksService.getBoard(workspaceId, timezone);
+  }
+
+  @Post()
+  createTask(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Body() dto: CreateTaskDto,
+  ) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.tasksService.createTask(workspaceId, dto);
+  }
+
+  @Post('sweep-stale')
+  sweepStaleTasks(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Body() dto: SweepStaleTasksDto,
+  ) {
+    const { workspaceId, timezone } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.tasksService.sweepStaleTasks(workspaceId, timezone, dto);
+  }
+
+  @Post('pick-easier')
+  pickEasierTask(@Headers() headers: Record<string, string | string[] | undefined>) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.tasksService.pickEasierTask(workspaceId);
   }
 
   @Patch(':id')

@@ -1,6 +1,6 @@
 # Dihn (ذِهن) Domain Glossary
 
-An external executive-function system for Arabic-first users that turns unstructured thoughts into a single clear starting move, protects working memory, and guides tasks cleanly across the final 10%.
+An encouraging, personalized Arabic-first external executive-function system and Second Brain that lowers task initiation friction, adapts to live energy, and unites action with zero-folder memory recall.
 
 ## Language
 
@@ -11,21 +11,29 @@ An authenticated person who owns a dedicated **Workspace** and optional encrypte
 _Avoid_: Account, Tenant, Profile
 
 **Workspace**:
-The boundary that owns a user's **Brain Dumps**, **Tasks**, **Parked Captures**, and **Save Points**.
+The boundary that owns a user's **Focus Profile**, **Brain Dumps**, **Tasks**, **Goals**, **Memory Notes**, **Save Points**, and **Focus Sessions**.
 _Avoid_: Tenant, Account, Organization, Profile
 
+**Focus Profile**:
+The bounded set of curated ADHD preferences (**Coaching Persona**, sensory palette, visual timer style, offline soundscape, **Focus Cap**, workweek, and **Dopamine Menu**) belonging to a **Workspace**.
+_Avoid_: Settings Dump, Theme Config, Preferences Table
+
+**Coaching Persona**:
+The selected Arabic encouragement voice (`WARM`, `DIRECT`, or `CALM`) shaping both interface feedback and AI prompts.
+_Avoid_: Tone Setting, Bot Personality
+
 **Brain Dump**:
-An unstructured text or voice input capturing everything currently weighing on the user's mind before sorting.
+An unstructured text or voice input capturing everything currently weighing on the user's mind before sorting, preserved as searchable history inside the **Memory Vault**.
 _Avoid_: Note, Inbox Item, Memo, Journal Entry
 
 **Logical Day**:
-The user's active daily cycle measured from 4:00 AM to 4:00 AM in their local timezone so late-night work is not prematurely flagged as missed.
+The user's active daily cycle measured from the **Workspace**'s configured cutoff hour (default 4:00 AM) in their local timezone so late-night work is not prematurely flagged as missed.
 _Avoid_: Calendar Day, Midnight Cutoff, Daily Sprint
 
 ### Goals & Progression
 
 **Goal**:
-A meaningful personal or work outcome—either a **Short Goal** or a **Long Goal**—that groups and motivates related **Tasks**.
+A meaningful personal or work outcome—either a **Short Goal** or a **Long Goal**—that groups and motivates related **Tasks** and **Memory Notes**.
 _Avoid_: Project, Epic, OKR, Folder, Milestone
 
 **Short Goal**:
@@ -37,25 +45,25 @@ An ongoing or multi-week **Goal** (such as learning English or reading a book) a
 _Avoid_: Habit, Streak, Resolution, Forever Goal
 
 **Spotlight Goal**:
-One of at most three active **Goals** surfaced in the **Workspace** to feed daily **Tasks** without triggering overwhelm.
+One of the active **Goals** (2–4 per **Focus Profile**, default 3) surfaced in the **Workspace** to feed daily **Tasks** without triggering overwhelm.
 _Avoid_: Active Project, Top Goal, Pinned Goal
 
 **Paused Goal**:
-A **Goal** safely resting off the active focus radar so it remains preserved without competing against the three **Spotlight Goals**.
+A **Goal** safely resting off the active focus radar so it remains preserved without competing against the **Spotlight Goals**.
 _Avoid_: Abandoned Goal, Backlog Project, Archived Goal
 
 **Recurring Step**:
-A reusable daily or weekday **Task** template owned by a **Goal** that materializes once per **Logical Day** only when its **Goal** is a **Spotlight Goal**, silently retiring missed prior copies without guilt.
+A reusable daily or workweek **Task** template owned by a **Goal** that materializes once per **Logical Day** only when its **Goal** is a **Spotlight Goal** and the day matches the **Workspace**'s configured workweek (Sunday–Thursday or Monday–Friday), silently retiring missed prior copies without guilt.
 _Avoid_: Habit Rule, Cron Task, Recurring Ticket
 
 ### Focus & Execution
 
 **Focus Cap**:
-The strict ceiling of three active **Tasks** allowed for the current **Logical Day** (one **Now Task** plus up to two in the **Today Queue**).
+The **Focus Profile**-configured ceiling of active **Tasks** (2–4, default 3) allowed for the current **Logical Day** (one **Now Task** plus the **Today Queue**).
 _Avoid_: WIP Limit, Max Tasks, Daily Quota
 
 **Task**:
-An actionable commitment—standalone or linked to a **Goal**—with a defined **Entry Step**, optional deadline, and lifecycle state.
+An actionable commitment—standalone or linked to a **Goal**—with a defined **Entry Step**, inferred energy cost, optional deadline, optional linked **Memory Notes**, and lifecycle state.
 _Avoid_: Todo, Ticket, Action Item, Issue
 
 **Now Task**:
@@ -63,7 +71,7 @@ The single **Task** currently occupying the primary focus stage; at most one **N
 _Avoid_: Active Task, Hero Task, Current Item
 
 **Today Queue**:
-The ordered list of up to two queued **Tasks** waiting behind the **Now Task** within the **Focus Cap**.
+The ordered list of queued **Tasks** waiting behind the **Now Task** within the **Focus Cap**.
 _Avoid_: Daily List, Backlog, Sprint Queue
 
 **Entry Step**:
@@ -75,25 +83,29 @@ A three-checkbox rapid wrap-up sequence generated on demand to carry a **Task** 
 _Avoid_: Wrap-up Checklist, Subtasks, Final Steps
 
 **Tunnel Focus**:
-A distraction-free, full-screen view of the **Now Task**, **Entry Step**, focus timer, **Save Point**, and quick distraction capture that hides the rest of the **Workspace** until manually exited.
+A distraction-free, full-screen view of the **Now Task**, **Entry Step**, visual focus timer, offline soundscape, **Save Point**, and quick distraction capture that hides the rest of the **Workspace** until manually exited.
 _Avoid_: Goldfish Mode, Zen Mode, Fullscreen
 
 **Friction Check**:
-A lightweight three-choice inline prompt inside the **Now Task** that names the immediate blocker (overwhelm, urge/distraction, or low energy) and routes directly to a smaller **Entry Step**, **Parking Lot**, **Save Point**, or **Ignition Spark** without tracking history.
+A lightweight three-choice inline prompt inside the **Now Task** that names the immediate blocker (overwhelm, urge/distraction, or low energy) and routes directly to a smaller **Entry Step**, **Memory Vault**, **Save Point**, or **Ignition Spark** without tracking history.
 _Avoid_: Heart, Fight Mode, Emotion Log, Mood Tracker
+
+**Energy State**:
+The user's live cognitive bandwidth (`HEAVY`, `STEADY`, or `FLOW`) that dynamically adapts starting actions, timer defaults, and easier-task suggestions.
+_Avoid_: Mood, Energy Score, Battery Level
 
 ### Safety Net & Continuity
 
-**Parking Lot**:
-A calm holding area for **Parked Captures** so sudden ideas and distractions are preserved without derailing the **Now Task**.
-_Avoid_: Someday, Icebox, Notes, Archive
+**Memory Vault**:
+A zero-folder holding space for **Memory Notes** and past **Brain Dumps**, searchable by unified recall and auto-linked to **Goals** and **Tasks**.
+_Avoid_: Parking Lot, Folder, Wiki, Someday, Icebox
 
-**Parked Capture**:
-A lightweight, non-actionable thought, distraction, or optional URL/link captured via direct paste or OS share target and stored in the **Parking Lot** without an **Entry Step** until promoted into a **Task**.
-_Avoid_: Idea Task, Tangent Ticket, Reminder
+**Memory Note**:
+A captured idea, distraction, reference note, or URL stored in the **Memory Vault** with optional tags and links to a **Goal** or **Task**; remains preserved as live context even after promotion into a **Task**.
+_Avoid_: Parked Capture, Sticky Note, Bookmark, Ticket
 
 **Checkpoint**:
-An early warning window automatically opened 24–48 hours before a **Task** deadline to prevent last-minute deadline ambush.
+An early warning window automatically opened 24–48 hours before a **Task** or **Short Goal** deadline and surfaced proactively inline inside the focus stage with direct action to prevent last-minute deadline ambush.
 _Avoid_: Overdue Alert, Alarm, Reminder
 
 **Save Point**:
@@ -101,12 +113,20 @@ A working-memory bookmark attached to a **Task** recording where the user stoppe
 _Avoid_: Bookmark, Draft, Session Note, Log
 
 **Stale Task**:
-A **Task** remaining open from a previous **Logical Day** that enters a zero-shame reset prompt (`Keep Today`, `Parking Lot`, or `Let Go`).
+A **Task** remaining open from a previous **Logical Day** that enters a zero-shame reset prompt (`Keep Today`, `Move to Later`, `Archive to Memory`, or `Let Go`).
 _Avoid_: Overdue Task, Failed Task, Late Item
 
+**Daily Launch**:
+A brief, skippable opening check-in on a new **Logical Day** (or after missed days) uniting **Energy State** selection, one-tap **Stale Task** sweep, and **Night Brief** staging.
+_Avoid_: Morning Routine Modal, Standup, Daily Audit
+
 **Night Brief**:
-An optional evening handoff selecting tomorrow's single starting **Task** and expected morning energy so the next **Logical Day** opens with the **Now Task** already staged.
+An optional evening handoff selecting tomorrow's single starting **Task** and expected **Energy State** so the next **Logical Day** opens with the **Now Task** already staged.
 _Avoid_: Sleep Setup, Evening Journal, Tomorrow Plan
+
+**Win Log**:
+A calm visible record of **Tasks** completed during the current **Logical Day** to counteract ADHD recall blindness and reinforce momentum.
+_Avoid_: Archive, Completed History, Scoreboard
 
 ### Focus Sessions & Rhythm
 
@@ -117,6 +137,14 @@ _Avoid_: Pomodoro, Sprint, Time Log
 **Ignition Spark**:
 A two-minute entry **Focus Session** used solely to break activation paralysis and optionally flow directly into a longer focus block.
 _Avoid_: Mini-timer, Warmup
+
+**Dopamine Menu**:
+A personalizable list of brief offline five-minute recharge actions displayed during focus breaks to prevent distraction spirals.
+_Avoid_: Break List, Rewards Shop, Habit Menu
+
+**Hyperfocus Check-In**:
+A gentle, non-jarring visual cue triggered after extended uninterrupted focus (45 or 60 minutes) inviting hydration, a pause, or mindful continuation.
+_Avoid_: Hard Alarm, Forced Break, Timeout Popup
 
 **Focus Rhythm**:
 A calm seven-day view of actual focused minutes across **Logical Days**, replacing stressful daily streak counters.

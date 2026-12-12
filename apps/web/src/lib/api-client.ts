@@ -3,10 +3,14 @@ import {
   AiProviderName,
   AuthResponseDto,
   AuthUserDto,
+  BrainDumpHistoryItemDto,
   BrainDumpResultDto,
   BrainDumpSource,
+  CoachingTone,
   CockpitBoardDto,
   DriftedResponseDto,
+  EnergyState,
+  FocusProfileDto,
   FocusSessionDto,
   FocusSessionMode,
   FocusSessionStatus,
@@ -14,15 +18,23 @@ import {
   GoalDto,
   GoalHorizon,
   GoalStatus,
+  MemoryNoteDto,
+  MemoryNoteKind,
   MicroStepDto,
   MorningEnergy,
   NightBriefDto,
-  ParkedCaptureDto,
   RecurrenceCadence,
   RecurringStepDto,
   SavePointDto,
+  SensoryTheme,
+  SoundscapeType,
+  StaleSweepAction,
   TaskBucket,
   TaskDto,
+  TaskEnergyCost,
+  UnifiedSearchResultDto,
+  VisualTimerStyle,
+  WorkweekPreset,
 } from '@adhd-sec-brain/shared';
 
 const API_BASE =
@@ -53,7 +65,7 @@ export function setStoredAuthToken(token: string): void {
   try {
     window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim());
   } catch {
-    // ignore storage failures (private mode / blocked storage)
+    // ignore storage failures
   }
 }
 
@@ -106,6 +118,41 @@ export const dihnApi = {
     return apiFetch<CockpitBoardDto>('/tasks/board');
   },
 
+  getFocusProfile(): Promise<FocusProfileDto> {
+    return apiFetch<FocusProfileDto>('/settings/profile');
+  },
+
+  updateFocusProfile(payload: {
+    coachingTone?: CoachingTone;
+    sensoryTheme?: SensoryTheme;
+    timerStyle?: VisualTimerStyle;
+    soundscape?: SoundscapeType;
+    autoPlayAudioOnFocus?: boolean;
+    defaultFocusMinutes?: number;
+    hyperfocusCheckMinutes?: number | null;
+    eveningWindDownHour?: number;
+    logicalDayStartHour?: number;
+    workweekPreset?: WorkweekPreset;
+    maxTodayCap?: number;
+    maxSpotlightGoals?: number;
+    currentEnergy?: EnergyState;
+    dopamineMenu?: string[];
+    notificationsEnabled?: boolean;
+    onboardingCompleted?: boolean;
+  }): Promise<FocusProfileDto> {
+    return apiFetch<FocusProfileDto>('/settings/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  setLiveEnergy(energy: EnergyState): Promise<FocusProfileDto> {
+    return apiFetch<FocusProfileDto>('/settings/energy', {
+      method: 'POST',
+      body: JSON.stringify({ energy }),
+    });
+  },
+
   submitBrainDump(
     rawText: string,
     source: BrainDumpSource = BrainDumpSource.TEXT,
@@ -114,6 +161,10 @@ export const dihnApi = {
       method: 'POST',
       body: JSON.stringify({ rawText, source }),
     });
+  },
+
+  listBrainDumps(): Promise<BrainDumpHistoryItemDto[]> {
+    return apiFetch<BrainDumpHistoryItemDto[]>('/brain-dumps');
   },
 
   transcribeVoice(
@@ -126,6 +177,35 @@ export const dihnApi = {
     });
   },
 
+  createQuickTask(payload: {
+    title: string;
+    entryStep?: string;
+    estimatedMinutes?: number;
+    energyCost?: TaskEnergyCost;
+    goalId?: string | null;
+    dueAt?: string | null;
+    bucket?: TaskBucket;
+  }): Promise<TaskDto> {
+    return apiFetch<TaskDto>('/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  sweepStaleTasks(
+    action: StaleSweepAction,
+    taskIds?: string[],
+  ): Promise<{ affectedCount: number }> {
+    return apiFetch<{ affectedCount: number }>('/tasks/sweep-stale', {
+      method: 'POST',
+      body: JSON.stringify({ action, ...(taskIds ? { taskIds } : {}) }),
+    });
+  },
+
+  pickEasierTask(): Promise<TaskDto | null> {
+    return apiFetch<TaskDto | null>('/tasks/pick-easier', { method: 'POST' });
+  },
+
   updateTask(
     taskId: string,
     payload: {
@@ -134,6 +214,7 @@ export const dihnApi = {
       title?: string;
       entryStep?: string;
       estimatedMinutes?: number;
+      energyCost?: TaskEnergyCost;
       dueAt?: string | null;
       swapWithTaskId?: string;
     },
@@ -206,14 +287,71 @@ export const dihnApi = {
     return apiFetch<TaskDto>(`/goals/${goalId}/next-step`, { method: 'POST' });
   },
 
-  parkCapture(title?: string, url?: string): Promise<ParkedCaptureDto> {
-    return apiFetch<ParkedCaptureDto>('/parking-lot', {
+  parkCapture(
+    titleOrPayload?:
+      | string
+      | {
+          title?: string;
+          body?: string | null;
+          url?: string | null;
+          kind?: MemoryNoteKind;
+          tags?: string[];
+          goalId?: string | null;
+          linkedTaskId?: string | null;
+          isPinned?: boolean;
+        },
+    url?: string,
+  ): Promise<MemoryNoteDto> {
+    const body =
+      typeof titleOrPayload === 'object' && titleOrPayload !== null
+        ? titleOrPayload
+        : {
+            ...(titleOrPayload?.trim() ? { title: titleOrPayload.trim() } : {}),
+            ...(url?.trim() ? { url: url.trim() } : {}),
+          };
+    return apiFetch<MemoryNoteDto>('/parking-lot', {
       method: 'POST',
-      body: JSON.stringify({
-        ...(title?.trim() ? { title: title.trim() } : {}),
-        ...(url?.trim() ? { url: url.trim() } : {}),
-      }),
+      body: JSON.stringify(body),
     });
+  },
+
+  updateMemoryNote(
+    captureId: string,
+    payload: {
+      title?: string;
+      body?: string | null;
+      url?: string | null;
+      kind?: MemoryNoteKind;
+      tags?: string[];
+      goalId?: string | null;
+      linkedTaskId?: string | null;
+      isPinned?: boolean;
+      archived?: boolean;
+    },
+  ): Promise<MemoryNoteDto> {
+    return apiFetch<MemoryNoteDto>(`/parking-lot/${captureId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  promoteCapture(captureId: string): Promise<TaskDto> {
+    return apiFetch<TaskDto>(`/parking-lot/${captureId}/promote`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  deleteCapture(captureId: string): Promise<{ deleted: true }> {
+    return apiFetch<{ deleted: true }>(`/parking-lot/${captureId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  searchWorkspace(q: string): Promise<UnifiedSearchResultDto> {
+    return apiFetch<UnifiedSearchResultDto>(
+      `/search?q=${encodeURIComponent(q)}`,
+    );
   },
 
   upsertNightBrief(payload: {
@@ -229,19 +367,6 @@ export const dihnApi = {
 
   deleteNightBrief(): Promise<{ deleted: boolean }> {
     return apiFetch<{ deleted: boolean }>('/night-brief', {
-      method: 'DELETE',
-    });
-  },
-
-  promoteCapture(captureId: string): Promise<TaskDto> {
-    return apiFetch<TaskDto>(`/parking-lot/${captureId}/promote`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-  },
-
-  deleteCapture(captureId: string): Promise<{ deleted: true }> {
-    return apiFetch<{ deleted: true }>(`/parking-lot/${captureId}`, {
       method: 'DELETE',
     });
   },
