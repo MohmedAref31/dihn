@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -7,7 +8,7 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { isAllowedCorsOrigin } from './common/utils/cors.util';
 
-export async function configureApp(
+async function configureApp(
   app: NestExpressApplication,
 ): Promise<ConfigService> {
   const config = app.get(ConfigService);
@@ -57,6 +58,41 @@ export async function configureApp(
   return config;
 }
 
+type ExpressRequestListener = (
+  req: IncomingMessage,
+  res: ServerResponse,
+) => void;
+
+let cachedHandlerPromise: Promise<ExpressRequestListener> | null = null;
+
+async function getServerlessHandler(): Promise<ExpressRequestListener> {
+  if (!cachedHandlerPromise) {
+    cachedHandlerPromise = (async () => {
+      const app = await NestFactory.create<NestExpressApplication>(AppModule);
+      await configureApp(app);
+      await app.init();
+      return app.getHttpAdapter().getInstance() as ExpressRequestListener;
+    })().catch((err) => {
+      cachedHandlerPromise = null;
+      throw err;
+    });
+  }
+  return cachedHandlerPromise;
+}
+
+export default async function handler(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const expressApp = await getServerlessHandler();
+  await new Promise<void>((resolve, reject) => {
+    res.once('finish', () => resolve());
+    res.once('close', () => resolve());
+    res.once('error', (err) => reject(err));
+    expressApp(req, res);
+  });
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const logger = new Logger('Bootstrap');
@@ -67,4 +103,6 @@ async function bootstrap() {
   logger.log(`Dihn API running on port ${port}`);
 }
 
-void bootstrap();
+if (!process.env.VERCEL) {
+  void bootstrap();
+}
