@@ -531,3 +531,91 @@ test('Slice 5: sw.js executes headless pause/finish via IndexedDB, wipes on 401,
     sessionId: 'sess-100',
   });
 });
+
+test('Regression: Media Session stays paused with play handler intact after pausing session with soundscape', async () => {
+  const h = createHarness({ mobile: false });
+  const pausedIds: string[] = [];
+  const resumedIds: string[] = [];
+
+  // Active session with soundscape playing
+  await h.controller.sync({
+    session: makeSession({ status: FocusSessionStatus.ACTIVE }),
+    soundscapePlaying: true,
+    notificationsEnabled: true,
+    onPauseSession: (id) => {
+      pausedIds.push(id);
+    },
+    onResumeSession: (id) => {
+      resumedIds.push(id);
+    },
+  });
+  assert.equal(h.mediaSession.playbackState, 'playing');
+
+  // Session pauses (which stops soundscape) -> Media Session stays paused with play handler!
+  await h.controller.sync({
+    session: makeSession({
+      status: FocusSessionStatus.PAUSED,
+      pausedAt: '2026-12-20T12:05:00.000Z',
+    }),
+    soundscapePlaying: false,
+    notificationsEnabled: true,
+    onPauseSession: (id) => {
+      pausedIds.push(id);
+    },
+    onResumeSession: (id) => {
+      resumedIds.push(id);
+    },
+  });
+  assert.equal(h.mediaSession.playbackState, 'paused');
+  assert.ok(h.mediaHandlers.get('play'), 'Play handler must remain registered while paused');
+  h.mediaHandlers.get('play')?.();
+  assert.deepEqual(resumedIds, ['sess-100']);
+
+  // Session ends -> Media Session clears completely
+  await h.controller.sync({
+    session: null,
+    soundscapePlaying: false,
+    notificationsEnabled: true,
+    onPauseSession: (id) => {
+      pausedIds.push(id);
+    },
+    onResumeSession: (id) => {
+      resumedIds.push(id);
+    },
+  });
+  assert.equal(h.mediaSession.playbackState, 'none');
+  assert.equal(h.mediaHandlers.get('play'), null);
+});
+
+test('Regression: sw.js resume notification update includes expected end time (ينتهي)', async () => {
+  const sw = createSwSandbox({
+    authRecord: {
+      token: 'jwt-abc',
+      apiBase: 'https://api.dihn.test',
+      timezone: 'Africa/Cairo',
+    },
+    clients: [],
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify(
+          makeSession({
+            status: FocusSessionStatus.ACTIVE,
+            startedAt: new Date(Date.now() - 60_000).toISOString(),
+            plannedSeconds: 1500,
+          }),
+        ),
+        { status: 200 },
+      ),
+  });
+
+  await sw.dispatch('notificationclick', {
+    action: 'resume',
+    notification: {
+      data: { sessionId: 'sess-100', taskTitle: 'كتابة الملخص', url: '/?focus=1' },
+      close: () => undefined,
+    },
+  });
+  assert.equal(sw.shownNotifications.length, 1);
+  const body = (sw.shownNotifications[0].options as SwNotificationPayload).body;
+  assert.match(body, /ينتهي/);
+});

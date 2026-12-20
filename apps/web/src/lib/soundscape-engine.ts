@@ -163,13 +163,8 @@ export class SoundscapeEngine {
         } catch {
           // ignore
         }
-        if (this.activeType === SoundscapeType.OFF && this.audioEl) {
-          try {
-            this.audioEl.pause();
-            this.audioEl.srcObject = null;
-          } catch {
-            // ignore
-          }
+        if (this.activeType === SoundscapeType.OFF) {
+          this.resetAudioElement();
         }
       }, 380);
     } catch {
@@ -179,20 +174,22 @@ export class SoundscapeEngine {
 
   dispose(): void {
     this.stopImmediate();
-    if (this.audioEl) {
-      try {
-        this.audioEl.pause();
-        this.audioEl.srcObject = null;
-      } catch {
-        // ignore
-      }
-      this.audioEl = null;
-    }
+    this.audioEl = null;
     this.mediaDest = null;
     if (this.ctx && this.ctx.state !== 'closed') {
       void this.ctx.close().catch(() => undefined);
     }
     this.ctx = null;
+  }
+
+  private resetAudioElement(): void {
+    if (!this.audioEl) return;
+    try {
+      this.audioEl.pause();
+      this.audioEl.srcObject = null;
+    } catch {
+      // ignore
+    }
   }
 
   private stopImmediate(): void {
@@ -204,14 +201,7 @@ export class SoundscapeEngine {
         // ignore
       }
     }
-    if (this.audioEl) {
-      try {
-        this.audioEl.pause();
-        this.audioEl.srcObject = null;
-      } catch {
-        // ignore
-      }
-    }
+    this.resetAudioElement();
     this.sourceNode = null;
     this.masterGain = null;
     this.activeType = SoundscapeType.OFF;

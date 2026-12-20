@@ -523,6 +523,41 @@ export function NowFocusMonolith({
     );
   };
 
+  const mobileNotifPromptBanner =
+    showMobileNotifPrompt && activeSession ? (
+      <div className="rounded-xl surface-input px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="text-[var(--text-secondary)]">
+          أظهر تقدم الجلسة وأزرار التحكم في مركز إشعارات الجوال؟
+        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const granted = await requestBrowserNotificationPermission();
+              setShowMobileNotifPrompt(false);
+              if (granted && onEnableNotifications) {
+                await onEnableNotifications();
+              }
+            }}
+            className="font-bold hover:underline"
+            style={{ color: 'var(--accent-text)' }}
+          >
+            تفعيل
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNotifPromptDismissed(true);
+              setShowMobileNotifPrompt(false);
+            }}
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            لاحقاً
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   // Calm Empty / Free Session Stage when no NowTask
   if (!nowTask) {
     return (
@@ -640,9 +675,12 @@ export function NowFocusMonolith({
             </button>
           </div>
         )}
+        {mobileNotifPromptBanner}
       </section>
     );
   }
+
+  const isTempNowTask = isTempId(nowTask.id);
 
   const wrapUpSteps = nowTask.wrapUpSteps ?? [];
   const allWrapUpDone = wrapUpSteps.length === 3 && wrapUpSteps.every((s) => s.isDone);
@@ -1098,7 +1136,7 @@ export function NowFocusMonolith({
               </div>
               <button
                 type="button"
-                disabled={busyAction === 'stuck'}
+                disabled={busyAction === 'stuck' || isTempNowTask}
                 onClick={handleStuckClick}
                 className="text-[11px] px-2.5 py-1 rounded-lg surface-card hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium smooth-t disabled:opacity-50"
               >
@@ -1233,9 +1271,9 @@ export function NowFocusMonolith({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={busyAction === 'start'}
+                disabled={busyAction === 'start' || isTempNowTask}
                 onClick={() => void handleStartPreset(false)}
-                className="flex-1 min-w-[200px] cta-primary py-3.5 px-6 rounded-2xl text-sm sm:text-base font-bold smooth-t flex items-center justify-center gap-2"
+                className="flex-1 min-w-[200px] cta-primary py-3.5 px-6 rounded-2xl text-sm sm:text-base font-bold smooth-t flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Play className="w-4 h-4" />
                 <span>
@@ -1362,39 +1400,7 @@ export function NowFocusMonolith({
           </div>
         )}
 
-        {showMobileNotifPrompt && activeSession ? (
-          <div className="rounded-xl surface-input px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="text-[var(--text-secondary)]">
-              أظهر تقدم الجلسة وأزرار التحكم في مركز إشعارات الجوال؟
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={async () => {
-                  const granted = await requestBrowserNotificationPermission();
-                  setShowMobileNotifPrompt(false);
-                  if (granted && onEnableNotifications) {
-                    await onEnableNotifications();
-                  }
-                }}
-                className="font-bold hover:underline"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                تفعيل
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNotifPromptDismissed(true);
-                  setShowMobileNotifPrompt(false);
-                }}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                لاحقاً
-              </button>
-            </div>
-          </div>
-        ) : null}
+        {mobileNotifPromptBanner}
 
         {/* Quiet Rescue Strip */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-xs">
@@ -1446,8 +1452,9 @@ export function NowFocusMonolith({
 
           <button
             type="button"
+            disabled={isTempNowTask}
             onClick={handleClose10Click}
-            className="px-3 py-1.5 rounded-xl font-semibold smooth-t"
+            className="px-3 py-1.5 rounded-xl font-semibold smooth-t disabled:opacity-40"
             style={{
               background: close10Open ? 'var(--accent-soft)' : 'transparent',
               color: 'var(--accent-text)',
@@ -1467,11 +1474,11 @@ export function NowFocusMonolith({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
-              disabled={busyAction === 'stuck'}
+              disabled={busyAction === 'stuck' || isTempNowTask}
               onClick={async () => {
                 await handleStuckClick();
               }}
-              className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t"
+              className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t disabled:opacity-50"
             >
               <div className="font-bold text-[var(--text-primary)]">كبير عليّ / مش عارف أبدأ</div>
               <div className="text-[11px] text-[var(--text-muted)]">تصغير خطوة البداية الآن</div>
@@ -1586,7 +1593,7 @@ export function NowFocusMonolith({
             />
             <button
               type="submit"
-              disabled={busyAction === 'savePoint'}
+              disabled={busyAction === 'savePoint' || isTempNowTask}
               className="px-3.5 py-2 rounded-xl font-bold shrink-0 disabled:opacity-50"
               style={{ background: 'var(--win)', color: 'var(--win-on)' }}
             >

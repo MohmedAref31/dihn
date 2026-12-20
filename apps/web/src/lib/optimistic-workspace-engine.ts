@@ -126,6 +126,7 @@ export class OptimisticWorkspaceEngine {
   };
 
   private inFlightSessionStart: Promise<FocusSessionDto | null> | null = null;
+  private sessionActionChain: Promise<void> = Promise.resolve();
   private tempSessionMap = new Map<string, string>();
   private failedTempSessionIds = new Set<string>();
   private readonly onNotFoundRefresh?: () => void | Promise<void>;
@@ -168,9 +169,19 @@ export class OptimisticWorkspaceEngine {
     if (!force && startedEpoch < this.syncEpoch) {
       return false;
     }
+    this.syncEpoch += 1;
     this.confirmed = snapshot;
     this.recompute();
     return true;
+  }
+
+  applyConfirmedUpdate(
+    updater: (snapshot: WorkspaceSnapshot) => WorkspaceSnapshot,
+  ): void {
+    if (!this.confirmed) return;
+    this.syncEpoch += 1;
+    this.confirmed = updater(this.confirmed);
+    this.recompute();
   }
 
   pushToast(toast: Omit<OptimisticToastItem, 'id'>): string {
@@ -338,69 +349,81 @@ export class OptimisticWorkspaceEngine {
     ];
     this.recompute();
 
-    let resolvedId = initialId;
-    if (isTempId(initialId)) {
-      const mapped = this.tempSessionMap.get(initialId);
-      if (mapped) {
-        resolvedId = mapped;
-      } else if (this.inFlightSessionStart) {
-        const started = await this.inFlightSessionStart;
-        if (!started) {
+    const prevChain = this.sessionActionChain;
+    let releaseChain!: () => void;
+    this.sessionActionChain = new Promise<void>((resolve) => {
+      releaseChain = resolve;
+    });
+
+    try {
+      await prevChain;
+
+      let resolvedId = initialId;
+      if (isTempId(initialId)) {
+        const mapped = this.tempSessionMap.get(initialId);
+        if (mapped) {
+          resolvedId = mapped;
+        } else if (this.inFlightSessionStart) {
+          const started = await this.inFlightSessionStart;
+          if (!started) {
+            this.pending = this.pending.filter((m) => m.id !== mutationId);
+            this.recompute();
+            const abortedErr = new Error('تعذر بدء الجلسة، تم التراجع عن الإجراء.');
+            options.onRollback?.(abortedErr, this.confirmed);
+            return { ok: false, error: abortedErr };
+          }
+          resolvedId = this.tempSessionMap.get(initialId) ?? started.id;
+        } else if (this.failedTempSessionIds.has(initialId)) {
           this.pending = this.pending.filter((m) => m.id !== mutationId);
           this.recompute();
           const abortedErr = new Error('تعذر بدء الجلسة، تم التراجع عن الإجراء.');
           options.onRollback?.(abortedErr, this.confirmed);
           return { ok: false, error: abortedErr };
         }
-        resolvedId = this.tempSessionMap.get(initialId) ?? started.id;
-      } else if (this.failedTempSessionIds.has(initialId)) {
+      }
+
+      try {
+        const result = await options.request(resolvedId);
+        this.pending = this.pending.filter((m) => m.id !== mutationId);
+        if (this.confirmed) {
+          this.confirmed = options.reconcile(this.confirmed, result);
+        }
+        this.syncEpoch += 1;
+        this.recompute();
+        options.onSuccess?.(result);
+        if (options.backgroundRefresh) {
+          void Promise.resolve(options.backgroundRefresh()).catch(() => undefined);
+        }
+        return { ok: true, value: result };
+      } catch (error) {
         this.pending = this.pending.filter((m) => m.id !== mutationId);
         this.recompute();
-        const abortedErr = new Error('تعذر بدء الجلسة، تم التراجع عن الإجراء.');
-        options.onRollback?.(abortedErr, this.confirmed);
-        return { ok: false, error: abortedErr };
-      }
-    }
-
-    try {
-      const result = await options.request(resolvedId);
-      this.pending = this.pending.filter((m) => m.id !== mutationId);
-      if (this.confirmed) {
-        this.confirmed = options.reconcile(this.confirmed, result);
-      }
-      this.syncEpoch += 1;
-      this.recompute();
-      options.onSuccess?.(result);
-      if (options.backgroundRefresh) {
-        void Promise.resolve(options.backgroundRefresh()).catch(() => undefined);
-      }
-      return { ok: true, value: result };
-    } catch (error) {
-      this.pending = this.pending.filter((m) => m.id !== mutationId);
-      this.recompute();
-      options.onRollback?.(error, this.confirmed);
-      if (isNotFoundError(error)) {
-        this.pushToast({
-          message: 'انتهت هذه الجلسة مسبقاً وتم تحديث الحالة.',
-          variant: 'error',
-        });
-        const refresh = options.backgroundRefresh ?? this.onNotFoundRefresh;
-        if (refresh) {
-          void Promise.resolve(refresh()).catch(() => undefined);
+        options.onRollback?.(error, this.confirmed);
+        if (isNotFoundError(error)) {
+          this.pushToast({
+            message: 'انتهت هذه الجلسة مسبقاً وتم تحديث الحالة.',
+            variant: 'error',
+          });
+          const refresh = options.backgroundRefresh ?? this.onNotFoundRefresh;
+          if (refresh) {
+            void Promise.resolve(refresh()).catch(() => undefined);
+          }
+        } else {
+          this.pushToast({
+            message: extractErrorMessage(error, options.errorMessage),
+            variant: 'error',
+            retry: async () => {
+              await this.runSessionMutation({
+                ...options,
+                sessionId: resolvedId,
+              });
+            },
+          });
         }
-      } else {
-        this.pushToast({
-          message: extractErrorMessage(error, options.errorMessage),
-          variant: 'error',
-          retry: async () => {
-            await this.runSessionMutation({
-              ...options,
-              sessionId: resolvedId,
-            });
-          },
-        });
+        return { ok: false, error };
       }
-      return { ok: false, error };
+    } finally {
+      releaseChain();
     }
   }
 

@@ -195,6 +195,7 @@ function getTransitionKey(session: FocusSessionDto): string {
 export class FocusNotificationController {
   private dismissedSessionId: string | null = null;
   private lastTransitionKey: string | null = null;
+  private mediaSessionActiveForId: string | null = null;
   private readonly now: () => number;
   private readonly createMetadata: (init: MediaMetadataLike) => MediaMetadataLike;
 
@@ -228,6 +229,7 @@ export class FocusNotificationController {
   async clear(): Promise<void> {
     this.dismissedSessionId = null;
     this.lastTransitionKey = null;
+    this.mediaSessionActiveForId = null;
     this.clearMediaSession();
     await this.closeSwNotifications();
   }
@@ -301,9 +303,20 @@ export class FocusNotificationController {
     if (!ms) return;
 
     const { session, soundscapePlaying, onPauseSession, onResumeSession } = input;
-    if (!session || !soundscapePlaying) {
+    const keepPausedForResume = Boolean(
+      session &&
+        session.status === FocusSessionStatus.PAUSED &&
+        this.mediaSessionActiveForId === session.id,
+    );
+
+    if (!session || (!soundscapePlaying && !keepPausedForResume)) {
+      this.mediaSessionActiveForId = null;
       this.clearMediaSession();
       return;
+    }
+
+    if (soundscapePlaying) {
+      this.mediaSessionActiveForId = session.id;
     }
 
     const title = session.taskTitle?.trim() || 'جلسة تركيز حرة';

@@ -15,6 +15,7 @@ import {
   FocusStatsDto,
   GoalHorizon,
   GoalStatus,
+  MemoryNoteDto,
   MorningEnergy,
   RecurrenceCadence,
   SensoryTheme,
@@ -166,6 +167,7 @@ export function CockpitWorkspace() {
 
   const lastSyncRef = useRef<number>(0);
   const soundscapeRef = useRef<SoundscapeEngine | null>(null);
+  const resumeSoundscapeAfterPauseRef = useRef<boolean>(false);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
@@ -193,6 +195,17 @@ export function CockpitWorkspace() {
     }
     return soundscapeRef.current;
   }, []);
+
+  const restartSoundscape = useCallback(
+    (type?: SoundscapeType) => {
+      const target = type ?? board?.focusProfile.soundscape ?? SoundscapeType.OFF;
+      if (target === SoundscapeType.OFF) return;
+      const engineAudio = getSoundEngine();
+      engineAudio.start(target);
+      setSoundscapePlaying(engineAudio.isPlaying);
+    },
+    [board?.focusProfile.soundscape, getSoundEngine],
+  );
 
   useEffect(() => {
     const cached = getCachedTheme();
@@ -415,10 +428,8 @@ export function CockpitWorkspace() {
       reconcile: (snap, profile) => reconcileProfile(snap, profile),
       onRollback: () => {
         if (prevTheme) applyThemeToDocument(prevTheme);
-        if (patch.soundscape !== undefined && wasPlaying && prevSoundscape && prevSoundscape !== SoundscapeType.OFF) {
-          const engineAudio = getSoundEngine();
-          engineAudio.start(prevSoundscape);
-          setSoundscapePlaying(engineAudio.isPlaying);
+        if (patch.soundscape !== undefined && wasPlaying) {
+          restartSoundscape(prevSoundscape);
         }
       },
       errorMessage: 'تعذر حفظ الإعداد حالياً.',
@@ -478,7 +489,6 @@ export function CockpitWorkspace() {
       request: () => dihnApi.createQuickTask({ title }),
       reconcile: (snap, serverTask) => reconcileTask(snap, serverTask, tempId),
       errorMessage: 'تعذر إضافة المهمة.',
-      backgroundRefresh: scheduleQuietRefresh,
     });
     if (res.ok) {
       showToast('أُضيفت المهمة مباشرة بدون تعقيد.');
@@ -527,11 +537,7 @@ export function CockpitWorkspace() {
     const previousEntry = board?.nowTask?.entryStep;
     try {
       const updated = await dihnApi.shrinkEntryStep(taskId);
-      const epoch = engine.beginSync();
-      const current = engine.getConfirmed();
-      if (current) {
-        engine.commitSync(reconcileTask(current, updated), epoch, true);
-      }
+      engine.applyConfirmedUpdate((current) => reconcileTask(current, updated));
       showToast(
         'تم تصغير خطوة البداية لخطوة أخف.',
         previousEntry
@@ -582,14 +588,8 @@ export function CockpitWorkspace() {
     try {
       const res = await dihnApi.drifted(distractionText);
       if (res.parkedCapture) {
-        const current = engine.getConfirmed();
-        if (current) {
-          engine.commitSync(
-            applyParkNote(current, res.parkedCapture),
-            engine.beginSync(),
-            true,
-          );
-        }
+        const parked = res.parkedCapture;
+        engine.applyConfirmedUpdate((current) => applyParkNote(current, parked));
         setActiveTab('vault');
         const captureId = res.parkedCapture.id;
         showToast(res.refocusMessage, async () => {
@@ -617,10 +617,7 @@ export function CockpitWorkspace() {
   const handleOpenClose10 = async (taskId: string) => {
     try {
       const updated = await dihnApi.openClose10(taskId);
-      const current = engine.getConfirmed();
-      if (current) {
-        engine.commitSync(reconcileTask(current, updated), engine.beginSync(), true);
-      }
+      engine.applyConfirmedUpdate((current) => reconcileTask(current, updated));
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'تعذر تجهيز خطوات الإقفال حالياً.',
@@ -741,6 +738,7 @@ export function CockpitWorkspace() {
 
   const parkTaskWithUndo = async (task: TaskDto, message: string): Promise<boolean> => {
     const tempNoteId = createTempId('note');
+    let createdCapture: MemoryNoteDto | null = null;
     const res = await engine.runOptimistic({
       apply: (snap) => {
         const withNote = applyParkNote(
@@ -753,10 +751,13 @@ export function CockpitWorkspace() {
         return applyMoveTaskBucket(withNote, task.id, TaskBucket.LET_GO);
       },
       request: async () => {
-        const capture = await dihnApi.parkCapture({
-          title: task.title,
-          goalId: task.goalId,
-        });
+        const capture =
+          createdCapture ??
+          (await dihnApi.parkCapture({
+            title: task.title,
+            goalId: task.goalId,
+          }));
+        createdCapture = capture;
         const updatedTask = await dihnApi.updateTask(task.id, {
           bucket: TaskBucket.LET_GO,
         });
@@ -998,10 +999,7 @@ export function CockpitWorkspace() {
   const handleGoalNextStep = async (goalId: string) => {
     try {
       const created = await dihnApi.generateGoalNextStep(goalId);
-      const current = engine.getConfirmed();
-      if (current) {
-        engine.commitSync(reconcileTask(current, created), engine.beginSync(), true);
-      }
+      engine.applyConfirmedUpdate((current) => reconcileTask(current, created));
       showToast('أُضيفت الخطوة المقترحة في «لاحقاً».');
     } catch (err) {
       showToast(
@@ -1080,7 +1078,6 @@ export function CockpitWorkspace() {
       apply: (snap) => applyDeleteTask(snap, taskId),
       request: () => dihnApi.deleteTask(taskId),
       errorMessage: 'تعذر حذف المهمة.',
-      backgroundRefresh: scheduleQuietRefresh,
     });
     if (res.ok) {
       showToast('تم حذف المهمة بهدوء.');
@@ -1109,7 +1106,6 @@ export function CockpitWorkspace() {
       apply: (snap) => applyDeleteGoal(snap, goalId),
       request: () => dihnApi.deleteGoal(goalId),
       errorMessage: 'تعذر حذف الهدف.',
-      backgroundRefresh: scheduleQuietRefresh,
     });
     if (res.ok) {
       showToast('تم حذف الهدف مع إبقاء مهامه محفوظةً لك.');
@@ -1215,6 +1211,7 @@ export function CockpitWorkspace() {
 
   const handlePauseSession = async (sessionId: string) => {
     const wasPlaying = soundscapePlaying;
+    resumeSoundscapeAfterPauseRef.current = wasPlaying;
     if (wasPlaying) {
       getSoundEngine().stop();
       setSoundscapePlaying(false);
@@ -1225,14 +1222,9 @@ export function CockpitWorkspace() {
       request: (resolvedId) => dihnApi.pauseFocusSession(resolvedId),
       reconcile: (snap, session) => applySetActiveSession(snap, session),
       onRollback: () => {
-        if (
-          wasPlaying &&
-          board?.focusProfile.soundscape &&
-          board.focusProfile.soundscape !== SoundscapeType.OFF
-        ) {
-          const engineAudio = getSoundEngine();
-          engineAudio.start(board.focusProfile.soundscape);
-          setSoundscapePlaying(engineAudio.isPlaying);
+        if (wasPlaying) {
+          resumeSoundscapeAfterPauseRef.current = false;
+          restartSoundscape();
         }
       },
       errorMessage: 'تعذر إيقاف الجلسة مؤقتاً.',
@@ -1240,16 +1232,21 @@ export function CockpitWorkspace() {
   };
 
   const handleResumeSession = async (sessionId: string) => {
-    const shouldAutoPlay = Boolean(
-      board?.focusProfile.autoPlayAudioOnFocus &&
-        board.focusProfile.soundscape !== SoundscapeType.OFF,
-    );
-    const soundscapeType = board?.focusProfile.soundscape ?? SoundscapeType.BROWN;
+    const shouldResumeSound =
+      resumeSoundscapeAfterPauseRef.current ||
+      Boolean(
+        board?.focusProfile.autoPlayAudioOnFocus &&
+          board.focusProfile.soundscape !== SoundscapeType.OFF,
+      );
+    const soundscapeType =
+      board?.focusProfile.soundscape &&
+      board.focusProfile.soundscape !== SoundscapeType.OFF
+        ? board.focusProfile.soundscape
+        : SoundscapeType.BROWN;
 
-    if (shouldAutoPlay) {
-      const engineAudio = getSoundEngine();
-      engineAudio.start(soundscapeType);
-      setSoundscapePlaying(engineAudio.isPlaying);
+    if (shouldResumeSound) {
+      resumeSoundscapeAfterPauseRef.current = false;
+      restartSoundscape(soundscapeType);
     }
     await engine.runSessionMutation({
       sessionId,
@@ -1257,7 +1254,8 @@ export function CockpitWorkspace() {
       request: (resolvedId) => dihnApi.resumeFocusSession(resolvedId),
       reconcile: (snap, session) => applySetActiveSession(snap, session),
       onRollback: () => {
-        if (shouldAutoPlay) {
+        if (shouldResumeSound) {
+          resumeSoundscapeAfterPauseRef.current = true;
           getSoundEngine().stop();
           setSoundscapePlaying(false);
         }
@@ -1287,6 +1285,7 @@ export function CockpitWorkspace() {
     opts?: { status?: FocusSessionStatus; overrideMinutes?: number },
   ) => {
     const wasPlaying = soundscapePlaying;
+    resumeSoundscapeAfterPauseRef.current = false;
     if (wasPlaying) {
       getSoundEngine().stop();
       setSoundscapePlaying(false);
@@ -1297,14 +1296,8 @@ export function CockpitWorkspace() {
       request: (resolvedId) => dihnApi.finishFocusSession(resolvedId, opts),
       reconcile: (snap, finished) => reconcileFinishedSession(snap, finished),
       onRollback: () => {
-        if (
-          wasPlaying &&
-          board?.focusProfile.soundscape &&
-          board.focusProfile.soundscape !== SoundscapeType.OFF
-        ) {
-          const engineAudio = getSoundEngine();
-          engineAudio.start(board.focusProfile.soundscape);
-          setSoundscapePlaying(engineAudio.isPlaying);
+        if (wasPlaying) {
+          restartSoundscape();
         }
       },
       errorMessage: 'تعذر إنهاء الجلسة.',
@@ -1343,7 +1336,6 @@ export function CockpitWorkspace() {
       reconcile: (snap, step) =>
         reconcileRecurringStep(snap, goalId, step, tempId),
       errorMessage: 'تعذر إضافة الخطوة اليومية.',
-      backgroundRefresh: scheduleQuietRefresh,
     });
     if (res.ok) {
       showToast('أُضيفت الخطوة اليومية وستظهر تلقائياً في مساحتك.');

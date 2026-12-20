@@ -108,6 +108,18 @@ async function clearAuthConfig() {
   });
 }
 
+function formatArabicClock(ms) {
+  try {
+    return new Intl.DateTimeFormat('ar-EG', {
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    const d = new Date(ms);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
 function buildUpdatedNotificationOptions(session, prevData) {
   const nowMs = Date.now();
   const isPaused = session.status === 'PAUSED';
@@ -132,7 +144,8 @@ function buildUpdatedNotificationOptions(session, prevData) {
       body = 'انتهى الوقت المخطط — افتح ذِهن لإغلاق الجلسة أو متابعة الزخم';
     } else {
       const remainingMins = Math.max(1, Math.ceil(remainingSec / 60));
-      body = `متبقٍ ${remainingMins} د`;
+      const endLabel = formatArabicClock(nowMs + remainingSec * 1000);
+      body = `متبقٍ ${remainingMins} د • ينتهي ${endLabel}`;
     }
   } else {
     body = `جلسة مفتوحة • مضى ${elapsedMins} د`;

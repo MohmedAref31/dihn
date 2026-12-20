@@ -282,8 +282,19 @@ export function reconcileTask(
   serverTask: TaskDto,
   replaceId?: string,
 ): WorkspaceSnapshot {
-  const idToRemove = replaceId ?? serverTask.id;
-  const { board } = removeTaskFromBoard(snapshot.board, idToRemove);
+  const idToMatch = replaceId ?? serverTask.id;
+  const existing = findTaskInBoard(snapshot.board, idToMatch);
+  // Preserve queue order when reconciling an update within the same bucket
+  if (existing && existing.bucket === serverTask.bucket) {
+    const board = mapAllTasks(snapshot.board, (t) =>
+      t.id === idToMatch ? serverTask : t,
+    );
+    return {
+      ...snapshot,
+      board: recomputeFocusCap(board),
+    };
+  }
+  const { board } = removeTaskFromBoard(snapshot.board, idToMatch);
   const withoutDuplicate =
     replaceId && replaceId !== serverTask.id
       ? removeTaskFromBoard(board, serverTask.id).board

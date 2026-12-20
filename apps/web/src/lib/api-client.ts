@@ -109,6 +109,9 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearStoredAuthToken();
+    }
     const body = await res.json().catch(() => ({}));
     const msg =
       typeof body?.message === 'string'

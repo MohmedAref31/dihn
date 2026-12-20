@@ -668,3 +668,119 @@ test('Slice 7: DELETE mutation without reconcile persists into confirmed and doe
   assert.equal(engine.getSnapshot().board?.memoryNotes.length, 0);
   assert.equal(engine.getConfirmed()?.board.memoryNotes.length, 0);
 });
+
+test('Regression: serialized session actions execute strictly in order after start', async () => {
+  const engine = new OptimisticWorkspaceEngine();
+  engine.hydrate(makeSnapshot());
+
+  const tempId = createTempId('session');
+  const startReq = deferred<NonNullable<FocusStatsDto['activeSession']>>();
+  const pauseReq = deferred<NonNullable<FocusStatsDto['activeSession']>>();
+  const resumeReq = deferred<NonNullable<FocusStatsDto['activeSession']>>();
+  const callOrder: string[] = [];
+
+  const realSession = {
+    id: 'uuid-seq-1',
+    taskId: 'task-now',
+    taskTitle: 'مهمة تجريبية',
+    goalId: null,
+    goalTitle: null,
+    mode: FocusSessionMode.TIMED,
+    status: FocusSessionStatus.ACTIVE,
+    plannedSeconds: 1500,
+    actualSeconds: 0,
+    totalPausedSeconds: 0,
+    startedAt: '2026-12-20T12:00:00.000Z',
+    pausedAt: null,
+    endedAt: null,
+    needsDurationConfirm: false,
+  };
+
+  const startOp = engine.startSessionOptimistic({
+    tempSessionId: tempId,
+    apply: (snap) =>
+      applySetActiveSession(
+        snap,
+        makeOptimisticFocusSession(snap, tempId, {
+          mode: FocusSessionMode.TIMED,
+          plannedSeconds: 1500,
+        }),
+      ),
+    request: () => {
+      callOrder.push('start');
+      return startReq.promise;
+    },
+    reconcile: (snap, s) => applySetActiveSession(snap, s),
+    errorMessage: 'start failed',
+  });
+
+  const pauseOp = engine.runSessionMutation({
+    sessionId: tempId,
+    apply: (snap) => applyPauseSession(snap),
+    request: (id) => {
+      callOrder.push(`pause:${id}`);
+      return pauseReq.promise;
+    },
+    reconcile: (snap, s) => applySetActiveSession(snap, s),
+    errorMessage: 'pause failed',
+  });
+
+  const resumeOp = engine.runSessionMutation({
+    sessionId: tempId,
+    apply: (snap) => applyResumeSession(snap),
+    request: (id) => {
+      callOrder.push(`resume:${id}`);
+      return resumeReq.promise;
+    },
+    reconcile: (snap, s) => applySetActiveSession(snap, s),
+    errorMessage: 'resume failed',
+  });
+
+  assert.deepEqual(callOrder, ['start']);
+  startReq.resolve(realSession);
+  await startOp;
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(callOrder, ['start', 'pause:uuid-seq-1']);
+
+  pauseReq.resolve({
+    ...realSession,
+    status: FocusSessionStatus.PAUSED,
+    pausedAt: '2026-12-20T12:01:00.000Z',
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(callOrder, ['start', 'pause:uuid-seq-1', 'resume:uuid-seq-1']);
+
+  resumeReq.resolve(realSession);
+  await Promise.all([pauseOp, resumeOp]);
+  assert.equal(engine.getSnapshot().focusStats?.activeSession?.status, FocusSessionStatus.ACTIVE);
+});
+
+test('Regression: reconcileTask preserves queue order within the same bucket and applyConfirmedUpdate bumps syncEpoch', () => {
+  const base = makeSnapshot({
+    board: {
+      todayQueue: [
+        makeTask({ id: 't-first', title: 'أولاً', bucket: TaskBucket.TODAY, sortOrder: 0 }),
+        makeTask({ id: 't-second', title: 'ثانياً', bucket: TaskBucket.TODAY, sortOrder: 1 }),
+      ],
+    },
+  });
+
+  const reconciled = reconcileTask(
+    base,
+    makeTask({ id: 't-first', title: 'أولاً معدلة', bucket: TaskBucket.TODAY, sortOrder: 0 }),
+  );
+  assert.deepEqual(
+    reconciled.board.todayQueue.map((t) => t.id),
+    ['t-first', 't-second'],
+  );
+  assert.equal(reconciled.board.todayQueue[0]?.title, 'أولاً معدلة');
+
+  const engine = new OptimisticWorkspaceEngine();
+  engine.hydrate(base);
+  const olderEpoch = engine.beginSync();
+  engine.applyConfirmedUpdate((snap) =>
+    applyTaskFieldsUpdate(snap, 't-first', { title: 'تحديث AI' }),
+  );
+  assert.equal(engine.commitSync(base, olderEpoch), false);
+  assert.equal(engine.getSnapshot().board?.todayQueue[0]?.title, 'تحديث AI');
+});
