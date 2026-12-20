@@ -36,45 +36,58 @@ function openAuthDb(): Promise<IDBDatabase | null> {
   });
 }
 
-export async function syncSwAuthConfig(config: SwAuthConfig): Promise<void> {
-  const cleanToken = config.token.trim();
-  if (!cleanToken) {
-    await clearSwAuthConfig();
-    return;
-  }
-  const db = await openAuthDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(SW_AUTH_STORE, 'readwrite');
-      tx.objectStore(SW_AUTH_STORE).put(
-        {
-          token: cleanToken,
-          apiBase: config.apiBase.replace(/\/$/, ''),
-          timezone: config.timezone || 'Africa/Cairo',
-        },
-        SW_AUTH_KEY,
-      );
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-    } catch {
-      try {
-        db.close();
-      } catch {
-        // ignore
-      }
-      resolve();
+let writeChain: Promise<void> = Promise.resolve();
+
+function enqueueWrite(task: () => Promise<void>): Promise<void> {
+  const next = writeChain.then(task, task);
+  writeChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
+export function syncSwAuthConfig(config: SwAuthConfig): Promise<void> {
+  return enqueueWrite(async () => {
+    const cleanToken = config.token.trim();
+    if (!cleanToken) {
+      await clearSwAuthConfigRaw();
+      return;
     }
+    const db = await openAuthDb();
+    if (!db) return;
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(SW_AUTH_STORE, 'readwrite');
+        tx.objectStore(SW_AUTH_STORE).put(
+          {
+            token: cleanToken,
+            apiBase: config.apiBase.replace(/\/$/, ''),
+            timezone: config.timezone || 'Africa/Cairo',
+          },
+          SW_AUTH_KEY,
+        );
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+      } catch {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        resolve();
+      }
+    });
   });
 }
 
-export async function clearSwAuthConfig(): Promise<void> {
+async function clearSwAuthConfigRaw(): Promise<void> {
   const db = await openAuthDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
@@ -98,6 +111,10 @@ export async function clearSwAuthConfig(): Promise<void> {
       resolve();
     }
   });
+}
+
+export function clearSwAuthConfig(): Promise<void> {
+  return enqueueWrite(clearSwAuthConfigRaw);
 }
 
 export async function readSwAuthConfig(): Promise<SwAuthConfig | null> {

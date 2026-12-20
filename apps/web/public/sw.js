@@ -194,11 +194,36 @@ async function broadcastToClients(allClients, message) {
   }
 }
 
+function isSafeSessionId(id) {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+}
+
+function isSafeApiBase(raw) {
+  if (typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeTargetUrl(raw) {
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) {
+    return raw;
+  }
+  return '/';
+}
+
 self.addEventListener('notificationclick', (event) => {
   const action = event.action || '';
   const data = (event.notification && event.notification.data) || {};
   const sessionId = data.sessionId;
-  const targetUrl = data.url || '/';
+  const targetUrl = sanitizeTargetUrl(data.url);
 
   if (!action) {
     event.notification.close();
@@ -221,7 +246,7 @@ self.addEventListener('notificationclick', (event) => {
   }
 
   if (
-    !sessionId ||
+    !isSafeSessionId(sessionId) ||
     (action !== 'pause' && action !== 'resume' && action !== 'finish')
   ) {
     return;
@@ -250,12 +275,12 @@ self.addEventListener('notificationclick', (event) => {
       }
 
       const auth = await readAuthConfig();
-      if (!auth || !auth.token || !auth.apiBase) {
+      if (!auth || !auth.token || !isSafeApiBase(auth.apiBase)) {
         event.notification.close();
         return;
       }
 
-      const endpoint = `${auth.apiBase.replace(/\/$/, '')}/focus/sessions/${sessionId}/${action}`;
+      const endpoint = `${auth.apiBase.replace(/\/$/, '')}/focus/sessions/${encodeURIComponent(sessionId)}/${action}`;
       let response;
       try {
         response = await fetch(endpoint, {
@@ -274,6 +299,9 @@ self.addEventListener('notificationclick', (event) => {
       if (response.status === 401) {
         await clearAuthConfig();
         event.notification.close();
+        await broadcastToClients(allClients, {
+          type: 'DIHN_FOCUS_SW_AUTH_EXPIRED',
+        });
         return;
       }
 

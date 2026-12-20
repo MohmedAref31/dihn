@@ -117,6 +117,7 @@ export class OptimisticWorkspaceEngine {
   private display: WorkspaceSnapshot | null = null;
   private toasts: OptimisticToastItem[] = [];
   private syncEpoch = 0;
+  private generation = 0;
   private listeners = new Set<() => void>();
   private snapshotCache: OptimisticViewState = {
     board: null,
@@ -214,6 +215,7 @@ export class OptimisticWorkspaceEngine {
     this.display = null;
     this.toasts = [];
     this.syncEpoch += 1;
+    this.generation += 1;
     this.inFlightSessionStart = null;
     this.tempSessionMap.clear();
     this.failedTempSessionIds.clear();
@@ -340,6 +342,7 @@ export class OptimisticWorkspaceEngine {
     this.syncEpoch += 1;
 
     const initialId = options.sessionId;
+    const gen = this.generation;
     this.pending = [
       ...this.pending,
       {
@@ -357,6 +360,9 @@ export class OptimisticWorkspaceEngine {
 
     try {
       await prevChain;
+      if (gen !== this.generation) {
+        return { ok: false, error: new Error('تم إلغاء الإجراء بعد تسجيل الخروج.') };
+      }
 
       let resolvedId = initialId;
       if (isTempId(initialId)) {
@@ -365,6 +371,9 @@ export class OptimisticWorkspaceEngine {
           resolvedId = mapped;
         } else if (this.inFlightSessionStart) {
           const started = await this.inFlightSessionStart;
+          if (gen !== this.generation) {
+            return { ok: false, error: new Error('تم إلغاء الإجراء بعد تسجيل الخروج.') };
+          }
           if (!started) {
             this.pending = this.pending.filter((m) => m.id !== mutationId);
             this.recompute();

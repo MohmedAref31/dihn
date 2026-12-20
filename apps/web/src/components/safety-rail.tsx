@@ -1230,8 +1230,9 @@ export function SafetyRail({
                         {board.goals.spotlight.length < board.spotlightGoalsCapMax ? (
                           <button
                             type="button"
+                            disabled={isTempId(pg.id)}
                             onClick={() => void onSwapGoalToSpotlight(pg.id)}
-                            className="text-[11px] hover:underline"
+                            className="text-[11px] hover:underline disabled:opacity-40"
                             style={{ color: 'var(--accent-text)' }}
                           >
                             تفعيل
@@ -1239,10 +1240,11 @@ export function SafetyRail({
                         ) : (
                           <button
                             type="button"
+                            disabled={isTempId(pg.id)}
                             onClick={() =>
                               setSwapTargetForGoal((prev) => (prev === pg.id ? null : pg.id))
                             }
-                            className="text-[11px] hover:underline"
+                            className="text-[11px] hover:underline disabled:opacity-40"
                             style={{ color: 'var(--accent-text)' }}
                           >
                             تبديل

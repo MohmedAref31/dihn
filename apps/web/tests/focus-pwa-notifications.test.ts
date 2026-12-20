@@ -377,6 +377,7 @@ function createSwSandbox(opts: {
       delete: async () => true,
     },
     Response,
+    URL,
     Date,
     console,
   });
@@ -618,4 +619,82 @@ test('Regression: sw.js resume notification update includes expected end time (�
   assert.equal(sw.shownNotifications.length, 1);
   const body = (sw.shownNotifications[0].options as SwNotificationPayload).body;
   assert.match(body, /ينتهي/);
+});
+
+test('Security: sw.js rejects path-traversal sessionId, sanitizes external openWindow URL, and broadcasts auth expiry on 401', async () => {
+  let fetchCalled = 0;
+  const messages: unknown[] = [];
+  const sw = createSwSandbox({
+    authRecord: {
+      token: 'jwt-sec',
+      apiBase: 'https://api.dihn.test',
+      timezone: 'Africa/Cairo',
+    },
+    clients: [
+      {
+        visibilityState: 'hidden',
+        postMessage: (msg) => messages.push(msg),
+      },
+    ],
+    fetchImpl: async () => {
+      fetchCalled += 1;
+      return new Response('{}', { status: 401 });
+    },
+  });
+
+  // Path traversal sessionId must be ignored without fetching
+  await sw.dispatch('notificationclick', {
+    action: 'pause',
+    notification: {
+      data: { sessionId: '../admin/delete', url: '/?focus=1' },
+      close: () => undefined,
+    },
+  });
+  assert.equal(fetchCalled, 0);
+
+  // External openWindow URL falls back to '/'
+  const swOpen = createSwSandbox({ clients: [] });
+  await swOpen.dispatch('notificationclick', {
+    action: '',
+    notification: {
+      data: { sessionId: 'sess-100', url: 'https://evil.example/phish' },
+      close: () => undefined,
+    },
+  });
+  assert.deepEqual(swOpen.openedUrls, ['/']);
+
+  // Valid sessionId hitting 401 clears IDB and notifies clients
+  await sw.dispatch('notificationclick', {
+    action: 'pause',
+    notification: {
+      data: { sessionId: 'sess-100', url: '/?focus=1' },
+      close: () => undefined,
+    },
+  });
+  assert.equal(fetchCalled, 1);
+  assert.equal(sw.getStoredAuth(), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(messages[0])), {
+    type: 'DIHN_FOCUS_SW_AUTH_EXPIRED',
+  });
+});
+
+test('Regression: FocusNotificationController skips SW notification for temp session IDs', async () => {
+  const h = createHarness({ mobile: true });
+  await h.controller.sync({
+    session: makeSession({ id: 'temp-session-123' }),
+    soundscapePlaying: false,
+    notificationsEnabled: true,
+    onPauseSession: () => undefined,
+    onResumeSession: () => undefined,
+  });
+  assert.equal(h.shown.length, 0);
+
+  await h.controller.sync({
+    session: makeSession({ id: 'uuid-real-123' }),
+    soundscapePlaying: false,
+    notificationsEnabled: true,
+    onPauseSession: () => undefined,
+    onResumeSession: () => undefined,
+  });
+  assert.equal(h.shown.length, 1);
 });

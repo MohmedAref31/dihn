@@ -1532,8 +1532,9 @@ export function NowFocusMonolith({
                 </button>
                 <button
                   type="button"
+                  disabled={isTempNowTask}
                   onClick={() => void handleStartSparkDirect()}
-                  className="px-3 py-1.5 rounded-lg cta-primary font-bold"
+                  className="px-3 py-1.5 rounded-lg cta-primary font-bold disabled:opacity-50"
                 >
                   ٢ د شرارة
                 </button>
@@ -1543,8 +1544,9 @@ export function NowFocusMonolith({
             <div className="flex justify-end">
               <button
                 type="button"
+                disabled={isTempNowTask}
                 onClick={() => void handleStartSparkDirect()}
-                className="px-3 py-1.5 rounded-xl font-semibold"
+                className="px-3 py-1.5 rounded-xl font-semibold disabled:opacity-50"
                 style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 جرّب ٢ د شرارة فقط

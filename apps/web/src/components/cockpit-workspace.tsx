@@ -249,25 +249,38 @@ export function CockpitWorkspace() {
 
       const epoch = engine.beginSync();
       try {
-        const [nextBoard, nextStats, nextUser, nextKeys] = await Promise.all([
-          dihnApi.getBoard(),
-          dihnApi.getFocusStats(),
-          dihnApi.getMe(),
-          dihnApi.getAiKeys(),
-        ]);
-        engine.commitSync(
-          { board: nextBoard, focusStats: nextStats },
-          epoch,
-          Boolean(opts?.force),
-        );
-        setCurrentUser(nextUser);
-        setAiKeys(nextKeys);
-        if (!opts?.quiet) {
+        if (opts?.quiet) {
+          const [nextBoard, nextStats] = await Promise.all([
+            dihnApi.getBoard(),
+            dihnApi.getFocusStats(),
+          ]);
+          engine.commitSync(
+            { board: nextBoard, focusStats: nextStats },
+            epoch,
+            Boolean(opts?.force),
+          );
+        } else {
+          const [nextBoard, nextStats, nextUser, nextKeys] = await Promise.all([
+            dihnApi.getBoard(),
+            dihnApi.getFocusStats(),
+            dihnApi.getMe(),
+            dihnApi.getAiKeys(),
+          ]);
+          engine.commitSync(
+            { board: nextBoard, focusStats: nextStats },
+            epoch,
+            Boolean(opts?.force),
+          );
+          setCurrentUser(nextUser);
+          setAiKeys(nextKeys);
           setErrorMsg(null);
         }
         lastSyncRef.current = Date.now();
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
+          soundscapeRef.current?.stop();
+          setSoundscapePlaying(false);
+          void notificationControllerRef.current?.clear();
           clearStoredAuthToken();
           engine.clear();
           router.replace('/login');
@@ -1484,16 +1497,33 @@ export function CockpitWorkspace() {
     }
     const handleSwMessage = (event: MessageEvent) => {
       const msg = event.data as
-        | { type?: string; action?: string; sessionId?: string }
+        | { type?: unknown; action?: unknown; sessionId?: unknown }
         | undefined;
-      if (!msg?.type) return;
+      if (!msg || typeof msg.type !== 'string') return;
 
-      if (msg.type === 'DIHN_FOCUS_NOTIFICATION_CLOSED' && msg.sessionId) {
+      if (msg.type === 'DIHN_FOCUS_SW_AUTH_EXPIRED') {
+        soundscapeRef.current?.stop();
+        setSoundscapePlaying(false);
+        void notificationControllerRef.current?.clear();
+        clearStoredAuthToken();
+        engine.clear();
+        router.replace('/login');
+        return;
+      }
+
+      if (
+        msg.type === 'DIHN_FOCUS_NOTIFICATION_CLOSED' &&
+        typeof msg.sessionId === 'string'
+      ) {
         getNotificationController().markDismissed(msg.sessionId);
         return;
       }
 
-      if (msg.type === 'DIHN_FOCUS_SW_ACTION' && msg.sessionId) {
+      if (
+        msg.type === 'DIHN_FOCUS_SW_ACTION' &&
+        typeof msg.sessionId === 'string' &&
+        typeof msg.action === 'string'
+      ) {
         if (msg.action === 'pause') {
           void sessionActionsRef.current.pause(msg.sessionId);
         } else if (msg.action === 'resume') {
@@ -1505,7 +1535,7 @@ export function CockpitWorkspace() {
       }
 
       if (msg.type === 'DIHN_FOCUS_SW_SYNC_REQUIRED') {
-        if (msg.action === 'finish') {
+        if (msg.action === 'finish' || msg.action === 'pause') {
           soundscapeRef.current?.stop();
           setSoundscapePlaying(false);
         }
@@ -1517,7 +1547,7 @@ export function CockpitWorkspace() {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
-  }, [getNotificationController]);
+  }, [engine, getNotificationController, router]);
 
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;

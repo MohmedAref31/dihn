@@ -3,6 +3,7 @@ import {
   FocusSessionMode,
   FocusSessionStatus,
 } from '@adhd-sec-brain/shared';
+import { isTempId } from './optimistic-workspace-engine';
 
 export const FOCUS_NOTIFICATION_TAG = 'dihn-focus-session';
 
@@ -249,6 +250,10 @@ export class FocusNotificationController {
     }
 
     if (!this.deps.isMobileOrStandalone()) {
+      return;
+    }
+
+    if (isTempId(session.id)) {
       return;
     }
 

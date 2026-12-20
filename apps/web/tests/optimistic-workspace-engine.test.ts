@@ -784,3 +784,60 @@ test('Regression: reconcileTask preserves queue order within the same bucket and
   assert.equal(engine.commitSync(base, olderEpoch), false);
   assert.equal(engine.getSnapshot().board?.todayQueue[0]?.title, 'تحديث AI');
 });
+
+test('Security: engine.clear() cancels queued session mutations behind an in-flight start', async () => {
+  const engine = new OptimisticWorkspaceEngine();
+  engine.hydrate(makeSnapshot());
+
+  const tempId = createTempId('session');
+  const startReq = deferred<NonNullable<FocusStatsDto['activeSession']>>();
+  let pauseRequestCalled = false;
+
+  const startOp = engine.startSessionOptimistic({
+    tempSessionId: tempId,
+    apply: (snap) =>
+      applySetActiveSession(
+        snap,
+        makeOptimisticFocusSession(snap, tempId, {
+          mode: FocusSessionMode.TIMED,
+          plannedSeconds: 1500,
+        }),
+      ),
+    request: () => startReq.promise,
+    reconcile: (snap, s) => applySetActiveSession(snap, s),
+    errorMessage: 'start failed',
+  });
+
+  const pauseOp = engine.runSessionMutation({
+    sessionId: tempId,
+    apply: (snap) => applyPauseSession(snap),
+    request: () => {
+      pauseRequestCalled = true;
+      return Promise.reject(new Error('must not fire after logout'));
+    },
+    reconcile: (snap, s) => applySetActiveSession(snap, s),
+    errorMessage: 'pause failed',
+  });
+
+  // Simulate logout / 401 before start resolves
+  engine.clear();
+  startReq.resolve({
+    id: 'uuid-after-logout',
+    taskId: 'task-now',
+    taskTitle: 'مهمة تجريبية',
+    goalId: null,
+    goalTitle: null,
+    mode: FocusSessionMode.TIMED,
+    status: FocusSessionStatus.ACTIVE,
+    plannedSeconds: 1500,
+    actualSeconds: 0,
+    totalPausedSeconds: 0,
+    startedAt: '2026-12-20T12:00:00.000Z',
+    pausedAt: null,
+    endedAt: null,
+    needsDurationConfirm: false,
+  });
+
+  await Promise.all([startOp, pauseOp]);
+  assert.equal(pauseRequestCalled, false);
+});
