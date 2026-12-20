@@ -6,7 +6,7 @@
 [data-theme='obsidian'] {
   color-scheme: dark;
   --bg-page: #121012;
-  --bg-glow-1: rgba(190, 24, 60, 0.12);
+  --bg-glow-1: rgba(190, 24, 60, 0.07);
   --bg-glow-2: rgba(52, 168, 118, 0.06);
   --bg-monolith-top: #1E191D;
   --bg-monolith-bottom: #171316;
@@ -31,7 +31,14 @@
   --accent-border: rgba(225, 45, 72, 0.42);
   --accent-text: #FDA4AF;
   --accent-on: #FFF8F9;
-  --accent-shadow: rgba(225, 45, 72, 0.55);
+  --accent-shadow: rgba(225, 45, 72, 0.38);
+
+  --danger: #D9485B;
+  --danger-hover: #BD384A;
+  --danger-soft: rgba(217, 72, 91, 0.14);
+  --danger-border: rgba(217, 72, 91, 0.42);
+  --danger-text: #F9A8B4;
+  --danger-on: #FFF7F8;
 
   --win: #34A876;
   --win-soft: rgba(52, 168, 118, 0.16);
@@ -78,6 +85,13 @@
   --accent-on: #071912;
   --accent-shadow: rgba(46, 182, 133, 0.45);
 
+  --danger: #D65A66;
+  --danger-hover: #BA4853;
+  --danger-soft: rgba(214, 90, 102, 0.15);
+  --danger-border: rgba(214, 90, 102, 0.42);
+  --danger-text: #F7B0B7;
+  --danger-on: #FFF7F8;
+
   --win: #38B987;
   --win-soft: rgba(56, 185, 135, 0.18);
   --win-border: rgba(56, 185, 135, 0.36);
@@ -104,7 +118,7 @@
   --bg-surface: #FFFDF9;
   --bg-card: rgba(30, 36, 33, 0.035);
   --bg-card-hover: rgba(30, 36, 33, 0.065);
-  --bg-input: #FFFFFF;
+  --bg-input: #FFFDF9;
   --bg-pill: rgba(30, 36, 33, 0.055);
 
   --border-subtle: rgba(30, 36, 33, 0.1);
@@ -120,14 +134,21 @@
   --accent-soft: rgba(30, 126, 104, 0.11);
   --accent-border: rgba(30, 126, 104, 0.36);
   --accent-text: #145949;
-  --accent-on: #FFFFFF;
+  --accent-on: #FFFDF9;
   --accent-shadow: rgba(30, 126, 104, 0.28);
+
+  --danger: #BE3144;
+  --danger-hover: #9F2536;
+  --danger-soft: rgba(190, 49, 68, 0.1);
+  --danger-border: rgba(190, 49, 68, 0.34);
+  --danger-text: #941F30;
+  --danger-on: #FFFDF9;
 
   --win: #1D8259;
   --win-soft: rgba(29, 130, 89, 0.11);
   --win-border: rgba(29, 130, 89, 0.34);
   --win-text: #145E40;
-  --win-on: #FFFFFF;
+  --win-on: #FFFDF9;
 
   --amber: #B86B19;
   --amber-soft: rgba(184, 107, 25, 0.11);
@@ -212,6 +233,43 @@ body {
 .crimson-cta:active,
 .cta-primary:active {
   transform: translateY(1px);
+}
+
+.surface-danger {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+}
+
+.cta-danger {
+  background: var(--danger);
+  color: var(--danger-on);
+}
+
+.cta-danger:hover {
+  background: var(--danger-hover);
+}
+
+.cta-tonal {
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.cta-tonal:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--accent-border);
+}
+
+:is(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.surface-input:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 1px;
+  border-color: var(--accent-border);
 }
 
 .smooth-t {

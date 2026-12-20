@@ -14,19 +14,21 @@ import {
 } from '@adhd-sec-brain/shared';
 import {
   ArrowRightLeft,
+  Bell,
+  BellOff,
   Bookmark,
   CalendarPlus,
   Check,
+  ChevronDown,
   Coffee,
   ExternalLink,
+  Headphones,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   Sparkles,
   Square,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -191,6 +193,7 @@ export function NowFocusMonolith({
       focusProfile.defaultFocusMinutes,
     ),
   );
+  const [presetsExpanded, setPresetsExpanded] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [muted, setMuted] = useState(false);
   const [breatherSeconds, setBreatherSeconds] = useState<number | null>(null);
@@ -448,23 +451,25 @@ export function NowFocusMonolith({
       <button
         type="button"
         onClick={onToggleSoundscape}
+        aria-pressed={soundscapePlaying}
+        aria-label={
+          soundscapePlaying
+            ? `إيقاف صوت الخلفية: ${SOUNDSCAPE_LABELS[focusProfile.soundscape]}`
+            : `تشغيل صوت الخلفية: ${SOUNDSCAPE_LABELS[focusProfile.soundscape]}`
+        }
         title={
           soundscapePlaying
             ? `إيقاف ${SOUNDSCAPE_LABELS[focusProfile.soundscape]}`
             : `تشغيل ${SOUNDSCAPE_LABELS[focusProfile.soundscape]}`
         }
-        className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border smooth-t"
+        className="flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium border smooth-t"
         style={{
           background: soundscapePlaying ? 'var(--win-soft)' : 'var(--bg-card)',
           borderColor: soundscapePlaying ? 'var(--win-border)' : 'var(--border-subtle)',
           color: soundscapePlaying ? 'var(--win-text)' : 'var(--text-muted)',
         }}
       >
-        {soundscapePlaying ? (
-          <Volume2 className="w-3.5 h-3.5" />
-        ) : (
-          <VolumeX className="w-3.5 h-3.5" />
-        )}
+        <Headphones className="w-4 h-4 shrink-0" />
         <span className="hidden sm:inline">
           {SOUNDSCAPE_LABELS[focusProfile.soundscape]}
         </span>
@@ -506,7 +511,7 @@ export function NowFocusMonolith({
                       : [...prev, item],
                   )
                 }
-                className="px-2.5 py-1.5 rounded-xl border text-[11px] smooth-t flex items-center gap-1.5"
+                className="min-h-[36px] px-3 py-1.5 rounded-xl border text-xs smooth-t flex items-center gap-1.5"
                 style={{
                   background: done ? 'var(--win)' : 'var(--bg-input)',
                   borderColor: done ? 'var(--win)' : 'var(--border-subtle)',
@@ -525,7 +530,7 @@ export function NowFocusMonolith({
 
   const mobileNotifPromptBanner =
     showMobileNotifPrompt && activeSession ? (
-      <div className="rounded-xl surface-input px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="rounded-xl bg-[var(--bg-card)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-[var(--text-secondary)]">
           أظهر تقدم الجلسة وأزرار التحكم في مركز إشعارات الجوال؟
         </span>
@@ -609,26 +614,52 @@ export function NowFocusMonolith({
 
         {!activeSession ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap gap-1.5">
-              {PRESETS.map((p) => {
-                const active = selectedPresetKey === p.key;
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() => setSelectedPresetKey(p.key)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t"
-                    style={{
-                      background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
-                      borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
-                      color: active ? 'var(--accent-text)' : 'var(--text-muted)',
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={presetsExpanded}
+                onClick={() => setPresetsExpanded((v) => !v)}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t flex items-center gap-1.5"
+                style={{
+                  background: 'var(--bg-card)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span>المدة: <strong className="text-[var(--text-primary)]">{activePreset.label}</strong></span>
+                <span className="text-[var(--text-muted)]">• تغيير</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${
+                    presetsExpanded ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
+            {presetsExpanded ? (
+              <div className="flex flex-wrap gap-1.5">
+                {PRESETS.map((p) => {
+                  const active = selectedPresetKey === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPresetKey(p.key);
+                        setPresetsExpanded(false);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t"
+                      style={{
+                        background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                        borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+                        color: active ? 'var(--accent-text)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <button
               type="button"
               disabled={busyAction === 'start'}
@@ -773,29 +804,20 @@ export function NowFocusMonolith({
         </div>
       ) : null}
 
-      {/* Top Status & Controls Row */}
+      {/* Top Status & Controls Row (distilled to <=3 calm metadata items) */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
-          <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />
-          <span className="text-xs font-bold tracking-wide" style={{ color: 'var(--accent-text)' }}>
-            الآن فقط
-          </span>
-          <span className="text-[11px] px-2 py-0.5 rounded-full surface-card text-[var(--text-secondary)]">
-            طاقة {ENERGY_COST_LABEL[nowTask.energyCost]} • {nowTask.estimatedMinutes} د
-          </span>
-          {nowTask.goalTitle ? (
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full surface-card text-[var(--text-secondary)] max-w-full truncate">
-              هدف: {nowTask.goalTitle}
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1.5 shrink-0">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />
+            <span className="text-xs font-bold tracking-wide" style={{ color: 'var(--accent-text)' }}>
+              الآن فقط
             </span>
-          ) : null}
-          {nowTask.isRecurring ? (
-            <span
-              className="text-[11px] px-2 py-0.5 rounded-full surface-card"
-              style={{ color: 'var(--accent-text)' }}
-            >
-              ↻ يومي
-            </span>
-          ) : null}
+          </span>
+          <span className="text-xs text-[var(--text-muted)] truncate max-w-[260px] sm:max-w-[340px]">
+            {nowTask.estimatedMinutes} د • {ENERGY_COST_LABEL[nowTask.energyCost]}
+            {nowTask.goalTitle ? ` • ${nowTask.goalTitle}` : ''}
+            {nowTask.isRecurring ? ' • يومي' : ''}
+          </span>
           {nowCheckpoint ? (
             <button
               type="button"
@@ -806,16 +828,15 @@ export function NowFocusMonolith({
                 })
               }
               title="حفظ الموعد في التقويم (.ics)"
-              className="text-[11px] px-2.5 py-0.5 rounded-full flex items-center gap-1"
+              className="text-xs px-2.5 py-1 rounded-full flex items-center gap-1 shrink-0"
               style={{ background: 'var(--amber-soft)', color: 'var(--amber-text)' }}
             >
-              <CalendarPlus className="w-3 h-3" />
+              <CalendarPlus className="w-3.5 h-3.5" />
               <span>خلال {nowCheckpoint.hoursRemaining} س</span>
             </button>
-          ) : null}
-          {isCurrentlyPeakWindow ? (
+          ) : isCurrentlyPeakWindow ? (
             <span
-              className="text-[11px] px-2 py-0.5 rounded-full"
+              className="text-xs px-2.5 py-1 rounded-full shrink-0"
               style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
             >
               ✦ وقت ذروتك
@@ -828,8 +849,8 @@ export function NowFocusMonolith({
           <button
             type="button"
             onClick={onToggleTunnelMode}
-            title={tunnelMode ? 'خروج من وضع النفق (Esc)' : 'وضع النفق — إخفاء كل ما عدا هذه المهمة'}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border smooth-t"
+            title={tunnelMode ? 'خروج من وضع النفق (Esc)' : 'وضع النفق — إخفاء كل ما عدا هذه المهمة (T)'}
+            className="flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium border smooth-t"
             style={{
               background: tunnelMode ? 'var(--accent-soft)' : 'var(--bg-card)',
               borderColor: tunnelMode ? 'var(--accent-border)' : 'var(--border-subtle)',
@@ -837,9 +858,9 @@ export function NowFocusMonolith({
             }}
           >
             {tunnelMode ? (
-              <Minimize2 className="w-3.5 h-3.5" />
+              <Minimize2 className="w-4 h-4" />
             ) : (
-              <Maximize2 className="w-3.5 h-3.5" />
+              <Maximize2 className="w-4 h-4" />
             )}
             <span className="hidden sm:inline">
               {tunnelMode ? 'خروج' : 'وضع النفق'}
@@ -848,11 +869,12 @@ export function NowFocusMonolith({
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            title={muted ? 'تشغيل صوت التنبيه الهادئ' : 'كتم صوت التنبيه'}
-            aria-label={muted ? 'تشغيل الصوت' : 'كتم الصوت'}
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
+            aria-pressed={muted}
+            title={muted ? 'تفعيل صوت انتهاء المؤقت' : 'كتم صوت انتهاء المؤقت'}
+            aria-label={muted ? 'تفعيل صوت انتهاء المؤقت' : 'كتم صوت انتهاء المؤقت'}
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
           >
-            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            {muted ? <BellOff className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
           </button>
           <ItemActionsMenu
             ariaLabel="خيارات المهمة"
@@ -884,10 +906,10 @@ export function NowFocusMonolith({
       {/* Inline Safe Delete Bar */}
       {confirmDelete ? (
         <div
-          className="rounded-2xl p-3.5 border flex flex-wrap items-center justify-between gap-2 text-xs"
-          style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}
+          role="alert"
+          className="rounded-2xl p-3.5 surface-danger flex flex-wrap items-center justify-between gap-2 text-xs"
         >
-          <span className="text-[var(--text-primary)] font-medium">حذف هذه المهمة نهائياً؟</span>
+          <span className="font-medium">حذف هذه المهمة نهائياً؟</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -901,14 +923,14 @@ export function NowFocusMonolith({
                   setBusyAction(null);
                 }
               }}
-              className="px-3 py-1.5 rounded-xl cta-primary font-semibold disabled:opacity-50"
+              className="min-h-[36px] px-3.5 py-1.5 rounded-xl cta-danger font-semibold disabled:opacity-50 smooth-t"
             >
               {busyAction === 'delete' ? 'جاري الحذف...' : 'نعم، احذف'}
             </button>
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
-              className="px-3 py-1.5 rounded-xl surface-card text-[var(--text-secondary)]"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl surface-card text-[var(--text-secondary)]"
             >
               إلغاء
             </button>
@@ -943,41 +965,45 @@ export function NowFocusMonolith({
           className="rounded-2xl p-4 surface-card space-y-3"
         >
           <div className="space-y-1">
-            <label className="block text-[11px] text-[var(--text-muted)]">عنوان المهمة</label>
+            <label htmlFor="now-edit-title" className="block text-xs text-[var(--text-muted)]">عنوان المهمة</label>
             <input
+              id="now-edit-title"
               type="text"
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
-              className="w-full surface-input rounded-xl px-3 py-2 text-sm outline-none"
+              className="w-full surface-input rounded-xl px-3 py-2 text-sm"
             />
           </div>
           <div className="space-y-1">
-            <label className="block text-[11px] text-[var(--text-muted)]">خطوة البداية (دقيقتان)</label>
+            <label htmlFor="now-edit-entry-step" className="block text-xs text-[var(--text-muted)]">خطوة البداية (دقيقتان)</label>
             <input
+              id="now-edit-entry-step"
               type="text"
               value={editEntryStep}
               onChange={(e) => setEditEntryStep(e.target.value)}
-              className="w-full surface-input rounded-xl px-3 py-2 text-xs outline-none"
+              className="w-full surface-input rounded-xl px-3 py-2 text-xs"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <div className="space-y-1">
-              <label className="block text-[11px] text-[var(--text-muted)]">المدة (د)</label>
+              <label htmlFor="now-edit-minutes" className="block text-xs text-[var(--text-muted)]">المدة (د)</label>
               <input
+                id="now-edit-minutes"
                 type="number"
                 min={1}
                 max={240}
                 value={editMinutes}
                 onChange={(e) => setEditMinutes(e.target.value)}
-                className="w-full surface-input rounded-xl px-2.5 py-1.5 text-xs tabular-nums outline-none"
+                className="w-full surface-input rounded-xl px-2.5 py-1.5 text-xs tabular-nums"
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-[11px] text-[var(--text-muted)]">مستوى الطاقة</label>
+              <label htmlFor="now-edit-energy" className="block text-xs text-[var(--text-muted)]">مستوى الطاقة</label>
               <select
+                id="now-edit-energy"
                 value={editEnergyCost}
                 onChange={(e) => setEditEnergyCost(e.target.value as TaskEnergyCost)}
-                className="w-full surface-input rounded-xl px-2.5 py-1.5 text-xs outline-none"
+                className="w-full surface-input rounded-xl px-2.5 py-1.5 text-xs"
               >
                 <option value={TaskEnergyCost.LOW}>خفيفة</option>
                 <option value={TaskEnergyCost.MEDIUM}>متوسطة</option>
@@ -985,11 +1011,12 @@ export function NowFocusMonolith({
               </select>
             </div>
             <div className="space-y-1">
-              <label className="block text-[11px] text-[var(--text-muted)]">الهدف المرتبط</label>
+              <label htmlFor="now-edit-goal" className="block text-xs text-[var(--text-muted)]">الهدف المرتبط</label>
               <select
+                id="now-edit-goal"
                 value={editGoalId}
                 onChange={(e) => setEditGoalId(e.target.value)}
-                className="w-full surface-input rounded-xl px-2.5 py-1.5 text-xs outline-none"
+                className="w-full surface-input rounded-xl px-2.5 py-1.5 text-xs"
               >
                 <option value="">بدون هدف</option>
                 {goals.map((g) => (
@@ -1002,26 +1029,27 @@ export function NowFocusMonolith({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs">
-              <label className="text-[var(--text-muted)]">الموعد النهائي:</label>
+              <label htmlFor="now-edit-due-at" className="text-[var(--text-muted)]">الموعد النهائي:</label>
               <input
+                id="now-edit-due-at"
                 type="datetime-local"
                 value={editDueAt}
                 onChange={(e) => setEditDueAt(e.target.value)}
-                className="surface-input rounded-xl px-2.5 py-1 text-xs outline-none"
+                className="surface-input rounded-xl px-2.5 py-1 text-xs"
               />
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="px-3 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)]"
+                className="min-h-[36px] px-3 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={busyAction === 'edit' || !editTitle.trim() || !editEntryStep.trim()}
-                className="px-3.5 py-1.5 rounded-xl cta-primary text-xs font-semibold disabled:opacity-50"
+                className="min-h-[36px] px-3.5 py-1.5 rounded-xl cta-primary text-xs font-semibold disabled:opacity-50"
               >
                 {busyAction === 'edit' ? 'جاري الحفظ...' : 'حفظ'}
               </button>
@@ -1030,18 +1058,14 @@ export function NowFocusMonolith({
         </form>
       ) : (
         <>
+          <h1 className="font-cairo text-2xl sm:text-[30px] font-bold leading-snug tracking-tight text-[var(--text-primary)]">
+            {nowTask.title}
+          </h1>
+
           {!activeSession ? (
             <div
-              className="rounded-xl px-3.5 py-2 border text-xs flex flex-wrap items-center justify-between gap-2"
+              className="flex flex-wrap items-center justify-between gap-2 text-xs"
               style={{
-                background:
-                  focusProfile.currentEnergy === 'HEAVY'
-                    ? 'var(--win-soft)'
-                    : 'var(--bg-card)',
-                borderColor:
-                  focusProfile.currentEnergy === 'HEAVY'
-                    ? 'var(--win-border)'
-                    : 'var(--border-subtle)',
                 color:
                   focusProfile.currentEnergy === 'HEAVY'
                     ? 'var(--win-text)'
@@ -1066,37 +1090,40 @@ export function NowFocusMonolith({
                       setBusyAction(null);
                     }
                   }}
-                  className="px-2.5 py-1 rounded-lg surface-input font-semibold flex items-center gap-1 text-[var(--text-primary)] shrink-0"
+                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-card)] font-semibold flex items-center gap-1.5 text-[var(--text-primary)] shrink-0 smooth-t"
                 >
-                  <ArrowRightLeft className="w-3 h-3" />
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
                   <span>{busyAction === 'easier' ? 'جاري التبديل...' : 'بدّل لمهمة أخف'}</span>
                 </button>
               ) : null}
             </div>
           ) : null}
 
-          <h1 className="font-ruqaa text-2xl sm:text-[34px] font-bold leading-[1.45] sm:leading-[1.6] text-[var(--text-primary)]">
-            {nowTask.title}
-          </h1>
-
           {/* Task-Specific Save Point Resume Hint */}
           {nowTask.latestSavePoint ? (
-            <div className="text-xs text-[var(--text-secondary)] surface-card rounded-xl px-3.5 py-2.5">
-              <span className="font-semibold ms-1" style={{ color: 'var(--win-text)' }}>
-                توقفك السابق:
-              </span>
-              <span>{nowTask.latestSavePoint.recapText}</span>
-              <span className="mx-1 text-[var(--text-muted)]">•</span>
-              <span className="text-[var(--text-primary)]">
+            <div
+              className="text-xs text-[var(--text-secondary)] border-s-2 ps-3 py-1 space-y-0.5"
+              style={{ borderColor: 'var(--win)' }}
+            >
+              <div>
+                <span className="font-semibold ms-1" style={{ color: 'var(--win-text)' }}>
+                  توقفك السابق:
+                </span>
+                <span>{nowTask.latestSavePoint.recapText}</span>
+              </div>
+              <div className="text-[var(--text-primary)]">
                 الخطوة: {nowTask.latestSavePoint.nextTwoMinStep}
-              </span>
+              </div>
             </div>
           ) : null}
 
           {/* Linked Memory Notes Context Strip */}
           {nowTask.linkedNotes && nowTask.linkedNotes.length > 0 ? (
-            <div className="rounded-xl p-3 surface-card space-y-1.5 text-xs">
-              <div className="text-[11px] font-bold text-[var(--text-muted)]">
+            <div
+              className="border-s-2 ps-3 py-1 space-y-1.5 text-xs"
+              style={{ borderColor: 'var(--border-strong)' }}
+            >
+              <div className="text-xs font-bold text-[var(--text-muted)]">
                 سياق محفوظ من خزنة الذاكرة ({nowTask.linkedNotes.length}):
               </div>
               <div className="space-y-1">
@@ -1114,10 +1141,10 @@ export function NowFocusMonolith({
                         href={note.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] hover:underline shrink-0"
+                        className="inline-flex items-center gap-1 text-xs hover:underline shrink-0"
                         style={{ color: 'var(--win-text)' }}
                       >
-                        <ExternalLink className="w-3 h-3" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                         <span>فتح الرابط</span>
                       </a>
                     ) : null}
@@ -1138,7 +1165,7 @@ export function NowFocusMonolith({
                 type="button"
                 disabled={busyAction === 'stuck' || isTempNowTask}
                 onClick={handleStuckClick}
-                className="text-[11px] px-2.5 py-1 rounded-lg surface-card hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium smooth-t disabled:opacity-50"
+                className="min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium smooth-t disabled:opacity-50"
               >
                 {busyAction === 'stuck' ? 'جاري التصغير...' : '✦ صغّر الخطوة أكثر'}
               </button>
@@ -1228,7 +1255,7 @@ export function NowFocusMonolith({
               max={720}
               value={trimMinutesInput}
               onChange={(e) => setTrimMinutesInput(e.target.value)}
-              className="w-24 surface-input rounded-xl px-3 py-1.5 tabular-nums outline-none"
+              className="w-24 surface-input rounded-xl px-3 py-1.5 tabular-nums"
             />
             <span className="text-[var(--text-secondary)]">دقيقة</span>
             <button
@@ -1247,26 +1274,52 @@ export function NowFocusMonolith({
           renderBreatherStrip()
         ) : !activeSession ? (
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {PRESETS.map((p) => {
-                const active = selectedPresetKey === p.key;
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() => setSelectedPresetKey(p.key)}
-                    className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium border smooth-t"
-                    style={{
-                      background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
-                      borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
-                      color: active ? 'var(--accent-text)' : 'var(--text-muted)',
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={presetsExpanded}
+                onClick={() => setPresetsExpanded((v) => !v)}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t flex items-center gap-1.5"
+                style={{
+                  background: 'var(--bg-card)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span>المدة: <strong className="text-[var(--text-primary)]">{activePreset.label}</strong></span>
+                <span className="text-[var(--text-muted)]">• تغيير</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${
+                    presetsExpanded ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
+            {presetsExpanded ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PRESETS.map((p) => {
+                  const active = selectedPresetKey === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPresetKey(p.key);
+                        setPresetsExpanded(false);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t"
+                      style={{
+                        background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                        borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+                        color: active ? 'var(--accent-text)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap gap-2">
               <button
@@ -1412,7 +1465,7 @@ export function NowFocusMonolith({
                 setFrictionOpen((v) => !v);
                 setBreatheSeconds(null);
               }}
-              className="px-2.5 py-1.5 rounded-xl smooth-t disabled:opacity-50"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl smooth-t disabled:opacity-50"
               style={{
                 background: frictionOpen ? 'var(--accent-soft)' : 'transparent',
                 color: frictionOpen ? 'var(--accent-text)' : 'var(--text-secondary)',
@@ -1424,7 +1477,7 @@ export function NowFocusMonolith({
             <button
               type="button"
               onClick={() => setDriftedOpen((v) => !v)}
-              className="px-2.5 py-1.5 rounded-xl smooth-t"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl smooth-t"
               style={{
                 background: driftedOpen ? 'var(--amber-soft)' : 'transparent',
                 color: driftedOpen ? 'var(--amber-text)' : 'var(--text-secondary)',
@@ -1439,13 +1492,13 @@ export function NowFocusMonolith({
                 setSavePointOpen((v) => !v);
                 if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
               }}
-              className="px-2.5 py-1.5 rounded-xl smooth-t flex items-center gap-1"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl smooth-t flex items-center gap-1"
               style={{
                 background: savePointOpen ? 'var(--win-soft)' : 'transparent',
                 color: savePointOpen ? 'var(--win-text)' : 'var(--text-secondary)',
               }}
             >
-              <Bookmark className="w-3 h-3" />
+              <Bookmark className="w-3.5 h-3.5" />
               <span>نقطة عودة</span>
             </button>
           </div>
@@ -1454,7 +1507,7 @@ export function NowFocusMonolith({
             type="button"
             disabled={isTempNowTask}
             onClick={handleClose10Click}
-            className="px-3 py-1.5 rounded-xl font-semibold smooth-t disabled:opacity-40"
+            className="min-h-[40px] px-3 py-1.5 rounded-xl font-semibold smooth-t disabled:opacity-40"
             style={{
               background: close10Open ? 'var(--accent-soft)' : 'transparent',
               color: 'var(--accent-text)',
@@ -1480,8 +1533,8 @@ export function NowFocusMonolith({
               }}
               className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t disabled:opacity-50"
             >
-              <div className="font-bold text-[var(--text-primary)]">كبير عليّ / مش عارف أبدأ</div>
-              <div className="text-[11px] text-[var(--text-muted)]">تصغير خطوة البداية الآن</div>
+              <div className="font-bold text-[var(--text-primary)]">المهمة كبيرة / يصعب البدء</div>
+              <div className="text-xs text-[var(--text-muted)]">تصغير خطوة البداية الآن</div>
             </button>
 
             <button
@@ -1490,7 +1543,7 @@ export function NowFocusMonolith({
               className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t"
             >
               <div className="font-bold text-[var(--text-primary)]">مشتّت / رغبة هروب</div>
-              <div className="text-[11px] text-[var(--text-muted)]">وقفة ١٠ ثوانٍ لكسر الاندفاع</div>
+              <div className="text-xs text-[var(--text-muted)]">وقفة ١٠ ثوانٍ لكسر الاندفاع</div>
             </button>
 
             <button
@@ -1504,7 +1557,7 @@ export function NowFocusMonolith({
               className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t"
             >
               <div className="font-bold text-[var(--text-primary)]">طاقتي منخفضة</div>
-              <div className="text-[11px] text-[var(--text-muted)]">احفظ نقطة عودة بلا ذنب</div>
+              <div className="text-xs text-[var(--text-muted)]">احفظ نقطة عودة بلا ذنب</div>
             </button>
           </div>
 
@@ -1580,18 +1633,20 @@ export function NowFocusMonolith({
           </div>
           <input
             type="text"
+            aria-label="أين وصلت بالضبط"
             value={saveRecap}
             onChange={(e) => setSaveRecap(e.target.value)}
             placeholder="أين وصلت بالضبط؟"
-            className="w-full surface-input rounded-xl px-3 py-2 text-xs outline-none"
+            className="w-full surface-input rounded-xl px-3 py-2 text-xs"
           />
           <div className="flex items-center gap-2">
             <input
               type="text"
+              aria-label="أول خطوة دقيقتين عند العودة"
               value={saveNextStep}
               onChange={(e) => setSaveNextStep(e.target.value)}
               placeholder="أول خطوة دقيقتين عند العودة..."
-              className="flex-1 surface-input rounded-xl px-3 py-2 text-xs outline-none"
+              className="flex-1 surface-input rounded-xl px-3 py-2 text-xs"
             />
             <button
               type="submit"
@@ -1617,10 +1672,11 @@ export function NowFocusMonolith({
           <input
             autoFocus
             type="text"
+            aria-label="ما الذي شد انتباهك"
             value={distractionText}
             onChange={(e) => setDistractionText(e.target.value)}
             placeholder="ما الذي شد انتباهك؟ (اتركه فارغاً واضغط Enter للرجوع فقط)"
-            className="flex-1 surface-input rounded-xl px-3 py-2 text-xs outline-none"
+            className="flex-1 surface-input rounded-xl px-3 py-2 text-xs"
           />
           <button
             type="submit"

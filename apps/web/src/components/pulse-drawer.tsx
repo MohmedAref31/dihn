@@ -2,6 +2,7 @@
 
 import { FocusStatsDto, TaskDto } from '@adhd-sec-brain/shared';
 import { CheckCircle2, Flame, Moon, X } from 'lucide-react';
+import { useEffect } from 'react';
 import { FocusStatsPanel } from './focus-stats-panel';
 
 interface Props {
@@ -23,6 +24,18 @@ export function PulseDrawer({
   onUndoDoneTask,
   onOpenNightBrief,
 }: Props) {
+  useEffect(() => {
+    if (!open) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -32,11 +45,14 @@ export function PulseDrawer({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pulse-drawer-title"
         className="w-full max-w-md h-full surface-panel p-5 sm:p-6 space-y-5 overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 id="pulse-drawer-title" className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
             <Flame className="w-4 h-4" style={{ color: 'var(--accent)' }} />
             <span>نبض التركيز وإنجازات اليوم</span>
           </h2>
@@ -71,7 +87,7 @@ export function PulseDrawer({
                 : 'إغلاق المساء — جهّز خطوة غدٍ'}
             </span>
           </span>
-          <span className="text-[11px] opacity-80">فتح ↗</span>
+          <span className="text-xs opacity-80">فتح ↗</span>
         </button>
 
         {doneToday.length > 0 ? (
@@ -95,9 +111,9 @@ export function PulseDrawer({
                   <button
                     type="button"
                     onClick={() => void onUndoDoneTask(win)}
-                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                    className="min-h-[34px] px-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
                   >
-                    إرجاع
+                    تراجع
                   </button>
                 </div>
               ))}

@@ -35,21 +35,21 @@ export function FocusStatsPanel({ stats }: Props) {
   return (
     <div className="space-y-5">
       {/* Top Calm Metrics */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-2xl surface-card p-3 space-y-1">
-          <div className="text-[11px] text-[var(--text-muted)]">تركيز اليوم</div>
+      <div className="grid grid-cols-3 divide-x divide-x-reverse divide-[var(--border-subtle)] py-1 border-b border-[var(--border-subtle)] pb-4">
+        <div className="px-2 space-y-1 text-center">
+          <div className="text-xs text-[var(--text-muted)]">تركيز اليوم</div>
           <div className="text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {formatDurationAr(stats.todayMinutes)}
           </div>
         </div>
-        <div className="rounded-2xl surface-card p-3 space-y-1">
-          <div className="text-[11px] text-[var(--text-muted)]">جلسات اليوم</div>
+        <div className="px-2 space-y-1 text-center">
+          <div className="text-xs text-[var(--text-muted)]">جلسات اليوم</div>
           <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--accent-text)' }}>
             {stats.todaySessionsCount}
           </div>
         </div>
-        <div className="rounded-2xl surface-card p-3 space-y-1">
-          <div className="text-[11px] text-[var(--text-muted)]">أيام نشطة (٧)</div>
+        <div className="px-2 space-y-1 text-center">
+          <div className="text-xs text-[var(--text-muted)]">أيام نشطة (٧)</div>
           <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--win-text)' }}>
             {stats.activeDaysLast7}/٧
           </div>
@@ -72,7 +72,7 @@ export function FocusStatsPanel({ stats }: Props) {
           </span>
           {stats.isCurrentlyPeakWindow ? (
             <span
-              className="text-[10px] px-2 py-0.5 rounded-full font-bold"
+              className="text-xs px-2 py-0.5 rounded-full font-bold"
               style={{ background: 'var(--win)', color: 'var(--win-on)' }}
             >
               الآن!
@@ -83,7 +83,7 @@ export function FocusStatsPanel({ stats }: Props) {
 
       {/* 7-Day Calm Rhythm Bars */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+        <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
           <span className="flex items-center gap-1.5">
             <Flame className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
             <span>إيقاع آخر ٧ أيام</span>
@@ -91,7 +91,7 @@ export function FocusStatsPanel({ stats }: Props) {
           <span>بلا أي ضغط سلاسل</span>
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 items-end h-24 pt-2 px-1 rounded-2xl surface-input p-2.5">
+        <div className="grid grid-cols-7 gap-1.5 items-end h-24 pt-2 border-b border-[var(--border-subtle)] pb-2">
           {stats.last7Days.map((day, idx) => {
             const pct =
               day.minutes > 0
@@ -119,7 +119,7 @@ export function FocusStatsPanel({ stats }: Props) {
                   />
                 </div>
                 <span
-                  className="text-[10px] truncate max-w-full"
+                  className="text-xs truncate max-w-full"
                   style={{
                     color: isToday ? 'var(--accent-text)' : 'var(--text-muted)',
                     fontWeight: isToday ? 700 : 400,
@@ -136,7 +136,7 @@ export function FocusStatsPanel({ stats }: Props) {
       {/* Time by Goal */}
       {stats.byGoal.length > 0 ? (
         <div className="space-y-2">
-          <div className="text-[11px] text-[var(--text-muted)]">توزيع التركيز على الأهداف</div>
+          <div className="text-xs text-[var(--text-muted)]">توزيع التركيز على الأهداف</div>
           <div className="space-y-2">
             {stats.byGoal.slice(0, 4).map((g) => {
               const widthPct = Math.max(
@@ -169,27 +169,29 @@ export function FocusStatsPanel({ stats }: Props) {
       {/* Recent Sessions */}
       {stats.recentSessions.length > 0 ? (
         <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
-          <div className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
-            <Clock className="w-3 h-3" />
+          <div className="text-xs text-[var(--text-muted)] flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5" />
             <span>آخر الجلسات</span>
           </div>
-          {stats.recentSessions.slice(0, 4).map((s) => {
-            const mins = Math.max(1, Math.round(s.actualSeconds / 60));
-            return (
-              <div
-                key={s.id}
-                className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl surface-card text-xs"
-              >
-                <span className="text-[var(--text-primary)] truncate">
-                  {s.taskTitle ?? 'جلسة تركيز حرة'}
-                </span>
-                <span className="text-[var(--text-muted)] tabular-nums shrink-0">
-                  {mins} د{' '}
-                  {s.status === FocusSessionStatus.COMPLETED ? '✓' : ''}
-                </span>
-              </div>
-            );
-          })}
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {stats.recentSessions.slice(0, 4).map((s) => {
+              const mins = Math.max(1, Math.round(s.actualSeconds / 60));
+              return (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 py-2 px-1 text-xs"
+                >
+                  <span className="text-[var(--text-primary)] truncate">
+                    {s.taskTitle ?? 'جلسة تركيز حرة'}
+                  </span>
+                  <span className="text-[var(--text-muted)] tabular-nums shrink-0">
+                    {mins} د{' '}
+                    {s.status === FocusSessionStatus.COMPLETED ? '✓' : ''}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <div className="text-center text-xs text-[var(--text-muted)] py-2">

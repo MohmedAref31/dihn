@@ -41,7 +41,7 @@ export function VisualTimer({
   if (style === VisualTimerStyle.BAR) {
     const widthPct = isCountUp ? 100 : Math.round(clamped * 100);
     return (
-      <div className="w-full rounded-2xl p-3 surface-card space-y-2">
+      <div className="w-full py-1 space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-[var(--text-muted)] font-medium">
             {isBreak ? 'استراحة قصيرة' : label || 'الوقت المتبقي'}
@@ -53,7 +53,7 @@ export function VisualTimer({
             {formatTimerText(displaySeconds, false)}
           </span>
         </div>
-        <div className="h-3 rounded-full overflow-hidden" style={{ background: 'var(--bg-input)' }}>
+        <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-input)' }}>
           <div
             style={{
               width: `${widthPct}%`,
@@ -68,7 +68,7 @@ export function VisualTimer({
 
   if (style === VisualTimerStyle.MINIMAL) {
     return (
-      <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl surface-card">
+      <div className="flex items-center gap-2.5 py-1">
         <span
           className="w-2.5 h-2.5 rounded-full shrink-0"
           style={{ background: strokeColor }}
@@ -81,7 +81,7 @@ export function VisualTimer({
             {formatTimerText(displaySeconds, true)}
           </span>
           {label ? (
-            <span className="text-[11px] text-[var(--text-muted)]">{label}</span>
+            <span className="text-xs text-[var(--text-muted)]">{label}</span>
           ) : null}
         </div>
       </div>
@@ -94,7 +94,7 @@ export function VisualTimer({
   const dashOffset = isCountUp ? 0 : circumference * (1 - clamped);
 
   return (
-    <div className="flex items-center gap-3 px-3 py-2 rounded-2xl surface-card">
+    <div className="flex items-center gap-3 py-1">
       <div className="relative w-14 h-14 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
         <svg className="w-full h-full -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
           <circle
@@ -120,7 +120,7 @@ export function VisualTimer({
         </svg>
       </div>
       <div className="space-y-0.5">
-        <div className="text-[11px] text-[var(--text-muted)]">
+        <div className="text-xs text-[var(--text-muted)]">
           {isBreak ? 'استراحة هادئة' : label || (isCountUp ? 'وقت منقضٍ' : 'الوقت البصري')}
         </div>
         <div

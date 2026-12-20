@@ -62,7 +62,7 @@ export function ItemActionsMenu({
           if (disabled) return;
           setOpen((prev) => !prev);
         }}
-        className={`p-1.5 rounded-lg smooth-t disabled:opacity-40 disabled:cursor-not-allowed ${
+        className={`min-h-[36px] min-w-[36px] flex items-center justify-center p-1.5 rounded-lg smooth-t disabled:opacity-40 disabled:cursor-not-allowed ${
           open
             ? 'surface-card text-[var(--text-primary)]'
             : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)]'
@@ -95,7 +95,7 @@ export function ItemActionsMenu({
               setOpen(false);
               onDelete();
             }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)] smooth-t text-start"
+            className="w-full min-h-[36px] flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-secondary)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger-text)] smooth-t text-start"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{deleteLabel}</span>

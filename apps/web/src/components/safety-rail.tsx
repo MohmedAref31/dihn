@@ -145,8 +145,8 @@ export function SafetyRail({
   const [swapTargetForTask, setSwapTargetForTask] = useState<string | null>(null);
   const [swapTargetForGoal, setSwapTargetForGoal] = useState<string | null>(null);
 
-  const [winsOpen, setWinsOpen] = useState(true);
-  const [laterOpen, setLaterOpen] = useState(true);
+  const [winsOpen, setWinsOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useState(false);
   const [laterLowEnergyOnly, setLaterLowEnergyOnly] = useState(false);
 
   // Recurring step form
@@ -312,8 +312,8 @@ export function SafetyRail({
   const renderTaskInlineControls = (task: TaskDto) => {
     if (confirmDeleteTaskId === task.id) {
       return (
-        <div className="mt-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-[var(--text-primary)]">حذف هذه المهمة نهائياً؟</span>
+        <div role="alert" className="mt-2 pt-2 border-t border-[var(--danger-border)] flex items-center justify-between gap-2 text-xs">
+          <span style={{ color: 'var(--danger-text)' }}>حذف هذه المهمة نهائياً؟</span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -327,14 +327,14 @@ export function SafetyRail({
                   setBusyTaskActionId(null);
                 }
               }}
-              className="px-2 py-0.5 rounded cta-primary font-semibold disabled:opacity-50"
+              className="min-h-[32px] px-2.5 py-1 rounded-lg cta-danger font-semibold disabled:opacity-50"
             >
               تأكيد
             </button>
             <button
               type="button"
               onClick={() => setConfirmDeleteTaskId(null)}
-              className="px-2 py-0.5 rounded surface-card text-[var(--text-secondary)]"
+              className="min-h-[32px] px-2.5 py-1 rounded-lg surface-card text-[var(--text-secondary)]"
             >
               إلغاء
             </button>
@@ -352,42 +352,47 @@ export function SafetyRail({
       >
         <input
           type="text"
+          aria-label="عنوان المهمة"
           value={editTaskTitle}
           onChange={(e) => setEditTaskTitle(e.target.value)}
           placeholder="عنوان المهمة"
-          className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs outline-none"
+          className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs"
         />
         <input
           type="text"
+          aria-label="خطوة البداية"
           value={editTaskEntryStep}
           onChange={(e) => setEditTaskEntryStep(e.target.value)}
           placeholder="خطوة البداية (دقيقتان)"
-          className="w-full surface-input rounded-lg px-2.5 py-1.5 text-[11px] outline-none"
+          className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs"
         />
-        <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+        <div className="grid grid-cols-2 gap-1.5 text-xs">
           <input
             type="number"
+            aria-label="المدة بالدقائق"
             min={1}
             max={240}
             value={editTaskMinutes}
             onChange={(e) => setEditTaskMinutes(e.target.value)}
-            className="surface-input rounded-lg px-2 py-1 text-xs tabular-nums outline-none"
+            className="surface-input rounded-lg px-2 py-1 text-xs tabular-nums"
           />
           <select
+            aria-label="مستوى الطاقة"
             value={editTaskEnergy}
             onChange={(e) => setEditTaskEnergy(e.target.value as TaskEnergyCost)}
-            className="surface-input rounded-lg px-2 py-1 text-xs outline-none"
+            className="surface-input rounded-lg px-2 py-1 text-xs"
           >
             <option value={TaskEnergyCost.LOW}>طاقة خفيفة</option>
             <option value={TaskEnergyCost.MEDIUM}>طاقة متوسطة</option>
             <option value={TaskEnergyCost.HIGH}>طاقة عميقة</option>
           </select>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
           <select
+            aria-label="الهدف المرتبط"
             value={editTaskGoalId}
             onChange={(e) => setEditTaskGoalId(e.target.value)}
-            className="surface-input rounded-lg px-2 py-1 text-xs outline-none"
+            className="surface-input rounded-lg px-2 py-1 text-xs"
           >
             <option value="">بدون هدف</option>
             {allGoals.map((g) => (
@@ -398,16 +403,17 @@ export function SafetyRail({
           </select>
           <input
             type="datetime-local"
+            aria-label="الموعد النهائي"
             value={editTaskDueAt}
             onChange={(e) => setEditTaskDueAt(e.target.value)}
-            className="surface-input rounded-lg px-2 py-1 text-[11px] outline-none"
+            className="surface-input rounded-lg px-2 py-1 text-xs"
           />
         </div>
         <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => setEditingTaskId(null)}
-            className="text-[11px] px-2.5 py-1 rounded-lg surface-card text-[var(--text-secondary)]"
+            className="min-h-[34px] text-xs px-2.5 py-1 rounded-lg surface-card text-[var(--text-secondary)]"
           >
             إلغاء
           </button>
@@ -418,7 +424,7 @@ export function SafetyRail({
               !editTaskTitle.trim() ||
               !editTaskEntryStep.trim()
             }
-            className="text-[11px] px-2.5 py-1 rounded-lg cta-primary font-medium disabled:opacity-50"
+            className="min-h-[34px] text-xs px-2.5 py-1 rounded-lg cta-primary font-medium disabled:opacity-50"
           >
             حفظ
           </button>
@@ -442,8 +448,8 @@ export function SafetyRail({
   const renderGoalEditAndDeleteControls = (goal: GoalDto) => {
     if (confirmDeleteGoalId === goal.id) {
       return (
-        <div className="mt-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-[var(--text-primary)]">حذف هذا الهدف؟ (ستبقى مهامه لك)</span>
+        <div role="alert" className="mt-2 pt-2 border-t border-[var(--danger-border)] flex items-center justify-between gap-2 text-xs">
+          <span style={{ color: 'var(--danger-text)' }}>حذف هذا الهدف؟ (ستبقى مهامه لك)</span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
@@ -457,14 +463,14 @@ export function SafetyRail({
                   setBusyGoalActionId(null);
                 }
               }}
-              className="px-2 py-0.5 rounded cta-primary font-semibold disabled:opacity-50"
+              className="min-h-[32px] px-2.5 py-1 rounded-lg cta-danger font-semibold disabled:opacity-50"
             >
               تأكيد
             </button>
             <button
               type="button"
               onClick={() => setConfirmDeleteGoalId(null)}
-              className="px-2 py-0.5 rounded surface-card text-[var(--text-secondary)]"
+              className="min-h-[32px] px-2.5 py-1 rounded-lg surface-card text-[var(--text-secondary)]"
             >
               إلغاء
             </button>
@@ -501,12 +507,13 @@ export function SafetyRail({
       >
         <input
           type="text"
+          aria-label="عنوان الهدف"
           value={editGoalTitle}
           onChange={(e) => setEditGoalTitle(e.target.value)}
           placeholder="عنوان الهدف"
-          className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs outline-none"
+          className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs"
         />
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
             type="button"
             onClick={() => setEditGoalHorizon(GoalHorizon.LONG)}
@@ -607,12 +614,12 @@ export function SafetyRail({
               {note.isPinned ? (
                 <Pin className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-text)' }} />
               ) : null}
-              <span className="text-[10px] px-1.5 py-0.5 rounded surface-input text-[var(--text-muted)]">
+              <span className="text-xs px-1.5 py-0.5 rounded surface-input text-[var(--text-muted)]">
                 {NOTE_KIND_LABEL[note.kind]}
               </span>
               {note.goalTitle ? (
                 <span
-                  className="text-[10px] px-1.5 py-0.5 rounded"
+                  className="text-xs px-1.5 py-0.5 rounded"
                   style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   {note.goalTitle}
@@ -620,7 +627,7 @@ export function SafetyRail({
               ) : null}
               {note.linkedTaskId ? (
                 <span
-                  className="text-[10px] px-1.5 py-0.5 rounded"
+                  className="text-xs px-1.5 py-0.5 rounded"
                   style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
                 >
                   مرتبط بمهمة{note.linkedTaskTitle ? `: ${note.linkedTaskTitle}` : ''}
@@ -640,10 +647,10 @@ export function SafetyRail({
                 href={note.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] hover:underline"
+                className="inline-flex items-center gap-1 text-xs hover:underline"
                 style={{ color: 'var(--win-text)' }}
               >
-                <ExternalLink className="w-3 h-3 shrink-0" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span dir="ltr" className="truncate max-w-[210px]">
                   {hostLabel}
                 </span>
@@ -654,7 +661,7 @@ export function SafetyRail({
                 {note.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="text-[10px] px-1.5 py-0.5 rounded-md surface-input text-[var(--text-muted)]"
+                    className="text-xs px-1.5 py-0.5 rounded-md surface-input text-[var(--text-muted)]"
                   >
                     #{tag}
                   </span>
@@ -668,8 +675,9 @@ export function SafetyRail({
               type="button"
               disabled={isTempId(note.id)}
               title={note.isPinned ? 'إلغاء التثبيت' : 'تثبيت بالأعلى'}
+              aria-label={note.isPinned ? 'إلغاء التثبيت' : 'تثبيت بالأعلى'}
               onClick={() => void onUpdateNote(note.id, { isPinned: !note.isPinned })}
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] disabled:opacity-40"
             >
               <Pin className="w-3.5 h-3.5" />
             </button>
@@ -698,7 +706,7 @@ export function SafetyRail({
               type="button"
               disabled={isTempId(note.id)}
               onClick={() => void onPromoteCapture(note.id)}
-              className="text-[11px] px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+              className="min-h-[34px] text-xs px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
             >
               حوّل لمهمة (تبقى المذكرة محفوظة)
             </button>
@@ -722,30 +730,34 @@ export function SafetyRail({
           >
             <input
               type="text"
+              aria-label="عنوان المذكرة"
               value={editNoteTitle}
               onChange={(e) => setEditNoteTitle(e.target.value)}
-              className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs outline-none"
+              className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs"
             />
             <textarea
               rows={2}
+              aria-label="تفاصيل المذكرة"
               value={editNoteBody}
               onChange={(e) => setEditNoteBody(e.target.value)}
               placeholder="تفاصيل إضافية اختيارية..."
-              className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs outline-none resize-none"
+              className="w-full surface-input rounded-lg px-2.5 py-1.5 text-xs resize-none"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               <input
                 type="url"
+                aria-label="رابط المذكرة"
                 dir="ltr"
                 value={editNoteUrl}
                 onChange={(e) => setEditNoteUrl(e.target.value)}
                 placeholder="https://..."
-                className="surface-input rounded-lg px-2.5 py-1 text-xs outline-none"
+                className="surface-input rounded-lg px-2.5 py-1 text-xs"
               />
               <select
+                aria-label="ربط المذكرة بهدف"
                 value={editNoteGoalId}
                 onChange={(e) => setEditNoteGoalId(e.target.value)}
-                className="surface-input rounded-lg px-2 py-1 text-xs outline-none"
+                className="surface-input rounded-lg px-2 py-1 text-xs"
               >
                 <option value="">بدون هدف</option>
                 {allGoals.map((g) => (
@@ -817,21 +829,21 @@ export function SafetyRail({
               <span className="font-bold text-[var(--text-primary)]">
                 التالي اليوم ({board.todayQueue.length})
               </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
+              <span className="text-xs text-[var(--text-muted)]">
                 حد اليوم: {board.focusCapCount}/{board.focusCapMax}
               </span>
             </div>
 
             {board.todayQueue.length === 0 ? (
-              <div className="py-4 px-3 rounded-xl surface-card text-center text-xs text-[var(--text-muted)]">
+              <div className="py-4 px-3 text-center text-xs text-[var(--text-muted)]">
                 قائمة الانتظار هادئة — اسحب مهمة من «لاحقاً» أو فرّغ فكرة جديدة.
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="divide-y divide-[var(--border-subtle)]">
                 {board.todayQueue.map((task) => (
                   <div
                     key={task.id}
-                    className="py-2.5 px-3 rounded-xl surface-card smooth-t"
+                    className="py-2.5 px-2 hover:bg-[var(--bg-card)] rounded-xl transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -844,14 +856,14 @@ export function SafetyRail({
                             <span className="truncate">{task.title}</span>
                             {task.isRecurring ? (
                               <span
-                                className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full surface-input"
+                                className="shrink-0 text-xs px-1.5 py-0.5 rounded-full"
                                 style={{ color: 'var(--accent-text)' }}
                               >
                                 ↻
                               </span>
                             ) : null}
                           </div>
-                          <div className="text-[11px] text-[var(--text-muted)]">
+                          <div className="text-xs text-[var(--text-muted)]">
                             {task.estimatedMinutes} د • {ENERGY_BADGE[task.energyCost]}
                             {task.goalTitle ? ` • ${task.goalTitle}` : ''}
                           </div>
@@ -862,7 +874,7 @@ export function SafetyRail({
                           type="button"
                           disabled={isTempId(task.id)}
                           onClick={() => void onPromoteTaskToNow(task)}
-                          className="text-[11px] px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t disabled:opacity-40"
+                          className="min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t disabled:opacity-40"
                         >
                           الآن
                         </button>
@@ -907,12 +919,11 @@ export function SafetyRail({
               </button>
 
               {winsOpen ? (
-                <div className="space-y-1">
+                <div className="divide-y divide-[var(--border-subtle)]">
                   {board.doneToday.slice(0, 6).map((win) => (
                     <div
                       key={win.id}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs"
-                      style={{ background: 'var(--win-soft)' }}
+                      className="flex items-center justify-between gap-2 px-2 py-2 text-xs hover:bg-[var(--win-soft)] rounded-xl transition-colors"
                     >
                       <span className="text-[var(--text-primary)] truncate">
                         ✓ {win.title}
@@ -920,7 +931,7 @@ export function SafetyRail({
                       <button
                         type="button"
                         onClick={() => void onUndoDoneTask(win)}
-                        className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                        className="min-h-[34px] px-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
                       >
                         تراجع
                       </button>
@@ -940,9 +951,9 @@ export function SafetyRail({
               <button
                 type="button"
                 onClick={() => setGoalFormOpen((v) => !v)}
-                className="text-[11px] px-2.5 py-1 rounded-lg surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1"
+                className="min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>هدف جديد</span>
               </button>
             </div>
@@ -955,20 +966,21 @@ export function SafetyRail({
                 <div className="flex items-center gap-1.5">
                   <input
                     type="text"
+                    aria-label="عنوان الهدف الجديد"
                     value={goalTitle}
                     onChange={(e) => setGoalTitle(e.target.value)}
                     placeholder="أضف هدفاً (مثل: تعلم الإنجليزية / قراءة كتاب)"
-                    className="flex-1 surface-input rounded-xl px-3 py-2 text-xs outline-none"
+                    className="flex-1 surface-input rounded-xl px-3 py-2 text-xs"
                   />
                   <button
                     type="submit"
                     disabled={!goalTitle.trim()}
-                    className="px-3 py-2 rounded-xl cta-primary disabled:opacity-40 text-xs font-bold shrink-0"
+                    className="min-h-[36px] px-3 py-2 rounded-xl cta-tonal disabled:opacity-40 text-xs font-bold shrink-0"
                   >
                     إضافة
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setGoalHorizon(GoalHorizon.LONG)}
@@ -1024,8 +1036,16 @@ export function SafetyRail({
             ) : null}
 
             {board.goals.spotlight.length === 0 ? (
-              <div className="py-3 text-center text-xs text-[var(--text-muted)]">
-                لا توجد أهداف نشطة بعد.
+              <div className="py-4 text-center space-y-2 text-xs text-[var(--text-muted)]">
+                <div>لا توجد أهداف نشطة بعد.</div>
+                <button
+                  type="button"
+                  onClick={() => setGoalFormOpen(true)}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl cta-tonal text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>أضف أول هدف</span>
+                </button>
               </div>
             ) : (
               <div className="space-y-2">
@@ -1039,7 +1059,7 @@ export function SafetyRail({
                         <div className="text-sm font-semibold text-[var(--text-primary)]">
                           {g.title}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)]">
+                        <div className="text-xs text-[var(--text-muted)]">
                           {g.horizon === GoalHorizon.LONG ? 'هدف ممتد' : 'هدف قصير'} •{' '}
                           {g.completedStepsCount} خطوات منجزة
                           {g.linkedNotesCount > 0 ? ` • ${g.linkedNotesCount} مذكرات` : ''}
@@ -1050,7 +1070,7 @@ export function SafetyRail({
                           type="button"
                           disabled={isTempId(g.id)}
                           onClick={() => void onCompleteGoal(g.id)}
-                          className="text-[11px] px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--win-text)] disabled:opacity-40"
+                          className="min-h-[36px] text-xs px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--win-text)] disabled:opacity-40"
                         >
                           اكتمل ✓
                         </button>
@@ -1075,13 +1095,13 @@ export function SafetyRail({
                         type="button"
                         disabled={busyGoalId === g.id || isTempId(g.id)}
                         onClick={() => void handleGoalNext(g)}
-                        className="text-[11px] px-2.5 py-1 rounded-lg font-medium flex items-center gap-1 disabled:opacity-40"
+                        className="min-h-[34px] text-xs px-2.5 py-1 rounded-lg font-medium flex items-center gap-1 disabled:opacity-40"
                         style={{
                           background: 'var(--accent-soft)',
                           color: 'var(--accent-text)',
                         }}
                       >
-                        <Sparkles className="w-3 h-3" />
+                        <Sparkles className="w-3.5 h-3.5" />
                         <span>
                           {busyGoalId === g.id ? 'جاري الاقتراح...' : 'اقترح الخطوة التالية'}
                         </span>
@@ -1098,18 +1118,18 @@ export function SafetyRail({
                             setRecurringCadence(RecurrenceCadence.DAILY);
                           }
                         }}
-                        className="text-[11px] px-2.5 py-1 rounded-lg surface-input text-[var(--text-secondary)] font-medium"
+                        className="min-h-[34px] text-xs px-2.5 py-1 rounded-lg hover:bg-[var(--bg-card-hover)] text-[var(--text-secondary)] font-medium"
                       >
                         + خطوة متكررة
                       </button>
                     </div>
 
                     {g.recurringSteps.length > 0 ? (
-                      <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
+                      <div className="pt-2 border-t border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
                         {g.recurringSteps.map((step) => (
                           <div
                             key={step.id}
-                            className="flex items-center justify-between gap-2 text-xs surface-input rounded-lg px-2.5 py-1.5"
+                            className="flex items-center justify-between gap-2 text-xs py-1.5"
                           >
                             <div className="min-w-0 flex items-center gap-1.5">
                               <span style={{ color: 'var(--accent-text)' }}>↻</span>
@@ -1122,14 +1142,14 @@ export function SafetyRail({
                               >
                                 {step.title}
                               </span>
-                              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded surface-card text-[var(--text-muted)]">
-                                {step.cadence === RecurrenceCadence.WEEKDAYS
+                              <span className="shrink-0 text-xs text-[var(--text-muted)]">
+                                • {step.cadence === RecurrenceCadence.WEEKDAYS
                                   ? workweekDaysLabel
                                   : 'يومياً'}
                               </span>
                               {step.completedToday ? (
                                 <span
-                                  className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full"
+                                  className="shrink-0 text-xs px-1.5 py-0.5 rounded-full"
                                   style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
                                 >
                                   أُنجزت ✓
@@ -1148,7 +1168,7 @@ export function SafetyRail({
                                     setBusyRecurringId(null);
                                   }
                                 }}
-                                className="text-[10px] px-2 py-0.5 rounded surface-card text-[var(--text-secondary)] disabled:opacity-40"
+                                className="min-h-[34px] text-xs px-2 py-1 rounded-lg hover:bg-[var(--bg-card-hover)] text-[var(--text-secondary)] disabled:opacity-40"
                               >
                                 {step.isActive ? 'إيقاف' : 'استئناف'}
                               </button>
@@ -1164,7 +1184,7 @@ export function SafetyRail({
                                     setBusyRecurringId(null);
                                   }
                                 }}
-                                className="text-[10px] px-1.5 py-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent-text)]"
+                                className="min-h-[34px] min-w-[34px] flex items-center justify-center text-xs px-1.5 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
                               >
                                 ✕
                               </button>
@@ -1181,17 +1201,19 @@ export function SafetyRail({
                       >
                         <input
                           type="text"
+                          aria-label="عنوان الخطوة المتكررة"
                           value={recurringTitle}
                           onChange={(e) => setRecurringTitle(e.target.value)}
                           placeholder="خطوة يومية (مثلاً: مراجعة ٢٠ د)"
-                          className="flex-1 min-w-[130px] surface-input rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                          className="flex-1 min-w-[130px] surface-input rounded-lg px-2.5 py-1.5 text-xs"
                         />
                         <select
+                          aria-label="تكرار الخطوة"
                           value={recurringCadence}
                           onChange={(e) =>
                             setRecurringCadence(e.target.value as RecurrenceCadence)
                           }
-                          className="surface-input rounded-lg px-2 py-1.5 text-xs outline-none"
+                          className="surface-input rounded-lg px-2 py-1.5 text-xs"
                         >
                           <option value={RecurrenceCadence.DAILY}>يومياً</option>
                           <option value={RecurrenceCadence.WEEKDAYS}>
@@ -1201,7 +1223,7 @@ export function SafetyRail({
                         <button
                           type="submit"
                           disabled={busyRecurringId === g.id || !recurringTitle.trim()}
-                          className="text-[11px] px-2.5 py-1.5 rounded-lg cta-primary font-medium disabled:opacity-50"
+                          className="min-h-[34px] text-xs px-2.5 py-1.5 rounded-lg cta-tonal font-medium disabled:opacity-50"
                         >
                           حفظ
                         </button>
@@ -1213,76 +1235,78 @@ export function SafetyRail({
             )}
 
             {board.goals.paused.length > 0 ? (
-              <div className="pt-2 space-y-1.5">
-                <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="pt-2 space-y-1">
+                <div className="text-xs text-[var(--text-muted)]">
                   على الرف بهدوء:
                 </div>
-                {board.goals.paused.map((pg) => (
-                  <div
-                    key={pg.id}
-                    className="flex flex-col gap-1.5 py-2 px-3 rounded-xl surface-card"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-[var(--text-secondary)] truncate">
-                        {pg.title}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {board.goals.spotlight.length < board.spotlightGoalsCapMax ? (
-                          <button
-                            type="button"
+                <div className="divide-y divide-[var(--border-subtle)]">
+                  {board.goals.paused.map((pg) => (
+                    <div
+                      key={pg.id}
+                      className="flex flex-col gap-1.5 py-2 px-2 rounded-xl hover:bg-[var(--bg-card)] transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-[var(--text-secondary)] truncate">
+                          {pg.title}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {board.goals.spotlight.length < board.spotlightGoalsCapMax ? (
+                            <button
+                              type="button"
+                              disabled={isTempId(pg.id)}
+                              onClick={() => void onSwapGoalToSpotlight(pg.id)}
+                              className="min-h-[34px] px-2 text-xs hover:underline disabled:opacity-40"
+                              style={{ color: 'var(--accent-text)' }}
+                            >
+                              تفعيل
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isTempId(pg.id)}
+                              onClick={() =>
+                                setSwapTargetForGoal((prev) => (prev === pg.id ? null : pg.id))
+                              }
+                              className="min-h-[34px] px-2 text-xs hover:underline disabled:opacity-40"
+                              style={{ color: 'var(--accent-text)' }}
+                            >
+                              تبديل
+                            </button>
+                          )}
+                          <ItemActionsMenu
+                            ariaLabel="خيارات الهدف"
                             disabled={isTempId(pg.id)}
-                            onClick={() => void onSwapGoalToSpotlight(pg.id)}
-                            className="text-[11px] hover:underline disabled:opacity-40"
-                            style={{ color: 'var(--accent-text)' }}
-                          >
-                            تفعيل
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isTempId(pg.id)}
-                            onClick={() =>
-                              setSwapTargetForGoal((prev) => (prev === pg.id ? null : pg.id))
-                            }
-                            className="text-[11px] hover:underline disabled:opacity-40"
-                            style={{ color: 'var(--accent-text)' }}
-                          >
-                            تبديل
-                          </button>
-                        )}
-                        <ItemActionsMenu
-                          ariaLabel="خيارات الهدف"
-                          disabled={isTempId(pg.id)}
-                          onEdit={() => startEditingGoal(pg)}
-                          onDelete={() => {
-                            setEditingGoalId(null);
-                            setConfirmDeleteGoalId((prev) =>
-                              prev === pg.id ? null : pg.id,
-                            );
-                          }}
-                        />
-                      </div>
-                    </div>
-                    {renderGoalEditAndDeleteControls(pg)}
-                    {swapTargetForGoal === pg.id ? (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {board.goals.spotlight.map((sg) => (
-                          <button
-                            key={sg.id}
-                            type="button"
-                            onClick={() => {
-                              setSwapTargetForGoal(null);
-                              void onSwapGoalToSpotlight(pg.id, sg.id);
+                            onEdit={() => startEditingGoal(pg)}
+                            onDelete={() => {
+                              setEditingGoalId(null);
+                              setConfirmDeleteGoalId((prev) =>
+                                prev === pg.id ? null : pg.id,
+                              );
                             }}
-                            className="text-[10px] px-2 py-1 rounded surface-input text-[var(--text-primary)]"
-                          >
-                            مكان: {sg.title}
-                          </button>
-                        ))}
+                          />
+                        </div>
                       </div>
-                    ) : null}
-                  </div>
-                ))}
+                      {renderGoalEditAndDeleteControls(pg)}
+                      {swapTargetForGoal === pg.id ? (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {board.goals.spotlight.map((sg) => (
+                            <button
+                              key={sg.id}
+                              type="button"
+                              onClick={() => {
+                                setSwapTargetForGoal(null);
+                                void onSwapGoalToSpotlight(pg.id, sg.id);
+                              }}
+                              className="min-h-[32px] text-xs px-2 py-1 rounded surface-input text-[var(--text-primary)]"
+                            >
+                              مكان: {sg.title}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : null}
           </div>
@@ -1306,7 +1330,7 @@ export function SafetyRail({
                 <button
                   type="button"
                   onClick={() => setLaterLowEnergyOnly((v) => !v)}
-                  className="text-[10px] px-2 py-0.5 rounded-lg border smooth-t"
+                  className="min-h-[32px] text-xs px-2.5 py-1 rounded-lg border smooth-t"
                   style={{
                     background: laterLowEnergyOnly ? 'var(--win-soft)' : 'transparent',
                     borderColor: laterLowEnergyOnly
@@ -1325,21 +1349,21 @@ export function SafetyRail({
                 <div className="py-3 text-center text-xs text-[var(--text-muted)]">
                   {laterLowEnergyOnly
                     ? 'لا توجد مهام خفيفة في «لاحقاً».'
-                    : 'قائمة لاحقاً فارغة.'}
+                    : 'قائمة لاحقاً فارغة — أي مهام إضافية من التفريغ الذكي تُحفظ هنا بهدوء.'}
                 </div>
               ) : (
-                <div className="space-y-1.5">
+                <div className="divide-y divide-[var(--border-subtle)]">
                   {visibleLater.map((task) => (
                     <div
                       key={task.id}
-                      className="py-2.5 px-3 rounded-xl surface-card space-y-1.5"
+                      className="py-2.5 px-2 rounded-xl hover:bg-[var(--bg-card)] transition-colors space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-sm text-[var(--text-primary)] truncate flex items-center gap-1.5">
                             <span className="truncate">{task.title}</span>
                           </div>
-                          <div className="text-[11px] text-[var(--text-muted)]">
+                          <div className="text-xs text-[var(--text-muted)]">
                             {task.goalTitle ? `${task.goalTitle} • ` : ''}
                             {task.estimatedMinutes} د • {ENERGY_BADGE[task.energyCost]}
                           </div>
@@ -1350,7 +1374,7 @@ export function SafetyRail({
                               type="button"
                               disabled={isTempId(task.id)}
                               onClick={() => void onPullLaterToToday(task)}
-                              className="text-[11px] px-2.5 py-1 rounded-lg surface-input text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                              className="min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg surface-input text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
                             >
                               اسحب لليوم
                             </button>
@@ -1363,7 +1387,7 @@ export function SafetyRail({
                                   prev === task.id ? null : task.id,
                                 )
                               }
-                              className="text-[11px] px-2.5 py-1 rounded-lg surface-input disabled:opacity-40"
+                              className="min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg surface-input disabled:opacity-40"
                               style={{ color: 'var(--accent-text)' }}
                             >
                               بدّل
@@ -1395,7 +1419,7 @@ export function SafetyRail({
                                   setSwapTargetForTask(null);
                                   void onPullLaterToToday(task, activeItem.id);
                                 }}
-                                className="text-[10px] px-2 py-1 rounded surface-input text-[var(--text-primary)]"
+                                className="min-h-[32px] text-xs px-2 py-1 rounded surface-input text-[var(--text-primary)]"
                               >
                                 مكان: {activeItem.title}
                               </button>
@@ -1417,16 +1441,17 @@ export function SafetyRail({
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
+                aria-label="ابحث داخل الذاكرة والتفريغات"
                 value={vaultSearch}
                 onChange={(e) => setVaultSearch(e.target.value)}
                 placeholder="ابحث داخل الذاكرة والتفريغات..."
-                className="w-full surface-input rounded-xl ps-8 pe-3 py-1.5 text-xs outline-none"
+                className="w-full surface-input rounded-xl ps-8 pe-3 py-2 text-xs"
               />
             </div>
             <button
               type="button"
               onClick={() => setNewNoteOpen((v) => !v)}
-              className="px-3 py-1.5 rounded-xl cta-primary text-xs font-bold shrink-0 flex items-center gap-1"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl cta-tonal text-xs font-bold shrink-0 flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>مذكرة</span>
@@ -1459,31 +1484,35 @@ export function SafetyRail({
             >
               <input
                 type="text"
+                aria-label="عنوان الفكرة أو المذكرة"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
                 placeholder="عنوان الفكرة أو المذكرة..."
-                className="w-full surface-input rounded-xl px-3 py-1.5 text-xs outline-none"
+                className="w-full surface-input rounded-xl px-3 py-1.5 text-xs"
               />
               <textarea
                 rows={2}
+                aria-label="تفاصيل المذكرة الجديدة"
                 value={noteBody}
                 onChange={(e) => setNoteBody(e.target.value)}
                 placeholder="تفاصيل، ملخص، أو سياق إضافي (اختياري)..."
-                className="w-full surface-input rounded-xl px-3 py-1.5 text-xs outline-none resize-none"
+                className="w-full surface-input rounded-xl px-3 py-1.5 text-xs resize-none"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 <input
                   type="url"
+                  aria-label="رابط اختياري"
                   dir="ltr"
                   value={noteUrl}
                   onChange={(e) => setNoteUrl(e.target.value)}
                   placeholder="https://... (رابط اختياري)"
-                  className="surface-input rounded-xl px-3 py-1.5 text-xs outline-none"
+                  className="surface-input rounded-xl px-3 py-1.5 text-xs"
                 />
                 <select
+                  aria-label="ربط بهدف"
                   value={noteGoalId}
                   onChange={(e) => setNoteGoalId(e.target.value)}
-                  className="surface-input rounded-xl px-2.5 py-1.5 text-xs outline-none"
+                  className="surface-input rounded-xl px-2.5 py-1.5 text-xs"
                 >
                   <option value="">ربط بهدف (اختياري)</option>
                   {allGoals.map((g) => (
@@ -1522,6 +1551,7 @@ export function SafetyRail({
                 [MemoryNoteKind.NOTE, 'مذكرات'],
                 [MemoryNoteKind.IDEA, 'أفكار'],
                 [MemoryNoteKind.LINK, 'روابط'],
+                [MemoryNoteKind.DISTRACTION, 'تشتّت'],
                 ['DUMPS', `تفريغات (${board.recentDumps.length})`],
               ] as const
             ).map(([key, label]) => {
@@ -1531,7 +1561,7 @@ export function SafetyRail({
                   key={key}
                   type="button"
                   onClick={() => setVaultFilter(key)}
-                  className="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium border smooth-t"
+                  className="shrink-0 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium border smooth-t"
                   style={{
                     background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
                     borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
@@ -1556,7 +1586,7 @@ export function SafetyRail({
                     key={dump.id}
                     className="p-3 rounded-2xl surface-card space-y-1.5 text-xs"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                       <span>{dump.summary}</span>
                       <span>
                         {new Date(dump.createdAt).toLocaleDateString('ar-EG', {

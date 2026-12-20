@@ -114,7 +114,7 @@ function ShareTargetHandler() {
         }
         if (cancelled) return;
         setErrorMsg(
-          err instanceof Error ? err.message : 'تعذر حفظ الرابط في موقف الأفكار.',
+          err instanceof Error ? err.message : 'تعذر حفظ الرابط في خزنة الذاكرة.',
         );
         setStatus('error');
       }
@@ -169,7 +169,7 @@ function ShareTargetHandler() {
 
         {status === 'error' ? (
           <div className="space-y-3">
-            <p className="text-xs" style={{ color: 'var(--accent-text)' }}>{errorMsg}</p>
+            <p role="alert" className="text-xs" style={{ color: 'var(--danger-text)' }}>{errorMsg}</p>
             <Link
               href="/"
               className="inline-block px-4 py-2 rounded-xl surface-card text-[var(--text-primary)] text-xs font-semibold"

@@ -122,27 +122,29 @@ export function BrainDumpBar({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="نوع الإدخال">
         {MODE_OPTIONS.map((opt) => {
           const active = mode === opt.key;
           return (
             <button
               key={opt.key}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setMode(opt.key)}
-              className="px-2.5 py-1 rounded-xl text-[11px] font-medium border smooth-t flex items-center gap-1"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t flex items-center gap-1.5"
               style={{
-                background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
-                borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+                background: active ? 'var(--accent-soft)' : 'transparent',
+                borderColor: active ? 'var(--accent-border)' : 'transparent',
                 color: active ? 'var(--accent-text)' : 'var(--text-muted)',
               }}
             >
               {opt.key === 'ai_dump' ? (
-                <Sparkles className="w-3 h-3" />
+                <Sparkles className="w-3.5 h-3.5" />
               ) : opt.key === 'quick_task' ? (
-                <CheckSquare className="w-3 h-3" />
+                <CheckSquare className="w-3.5 h-3.5" />
               ) : (
-                <BookmarkPlus className="w-3 h-3" />
+                <BookmarkPlus className="w-3.5 h-3.5" />
               )}
               <span>{opt.label}</span>
             </button>
@@ -155,6 +157,8 @@ export function BrainDumpBar({
         className="rounded-2xl surface-input p-2 flex items-end gap-2 max-w-full smooth-t"
       >
         <textarea
+          id="brain-dump-input"
+          aria-label={activeMode.placeholder}
           ref={textareaRef}
           rows={text.includes('\n') || text.length > 55 ? 2 : 1}
           value={text}
@@ -166,7 +170,7 @@ export function BrainDumpBar({
           }}
           onKeyDown={handleKeyDown}
           placeholder={activeMode.placeholder}
-          className="flex-1 min-w-0 w-full bg-transparent px-2.5 py-1.5 text-sm leading-snug text-[var(--text-primary)] outline-none resize-none no-scrollbar placeholder:text-[var(--text-placeholder)]"
+          className="flex-1 min-w-0 w-full bg-transparent px-2.5 py-2 text-sm leading-snug text-[var(--text-primary)] resize-none no-scrollbar placeholder:text-[var(--text-placeholder)] rounded-lg"
         />
 
         <button
@@ -174,7 +178,7 @@ export function BrainDumpBar({
           disabled={transcribing}
           onClick={() => void toggleVoice()}
           aria-label={recording ? 'إيقاف التسجيل' : 'تسجيل صوتي'}
-          className="shrink-0 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium smooth-t flex items-center gap-1.5 border"
+          className="shrink-0 min-h-[38px] px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium smooth-t flex items-center gap-1.5 border"
           style={{
             background: recording ? 'var(--accent-soft)' : 'var(--bg-card)',
             borderColor: recording ? 'var(--accent-border)' : 'var(--border-subtle)',
@@ -199,7 +203,9 @@ export function BrainDumpBar({
         <button
           type="submit"
           disabled={isSubmitting || transcribing || !text.trim()}
-          className="shrink-0 whitespace-nowrap cta-primary disabled:opacity-45 disabled:pointer-events-none px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold smooth-t flex items-center gap-1.5"
+          className={`shrink-0 min-h-[38px] whitespace-nowrap ${
+            text.trim() ? 'cta-primary' : 'cta-tonal'
+          } disabled:opacity-45 disabled:pointer-events-none px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold smooth-t flex items-center gap-1.5`}
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>{isSubmitting ? 'جاري الحفظ...' : activeMode.ctaLabel}</span>
@@ -258,7 +264,7 @@ export function BrainDumpBar({
                   <span className="text-[var(--text-primary)] truncate max-w-[180px]">
                     {t.title}
                   </span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded surface-card text-[var(--text-secondary)]">
+                  <span className="text-xs px-1.5 py-0.5 rounded surface-card text-[var(--text-secondary)]">
                     {t.bucket === TaskBucket.NOW
                       ? 'الآن'
                       : t.bucket === TaskBucket.TODAY
@@ -270,7 +276,7 @@ export function BrainDumpBar({
                       type="button"
                       disabled={pendingTemp}
                       onClick={() => onQuickMoveTask(t, TaskBucket.TODAY)}
-                      className="text-[10px] hover:underline disabled:opacity-40"
+                      className="text-xs hover:underline disabled:opacity-40"
                       style={{ color: 'var(--accent-text)' }}
                     >
                       لليوم
@@ -280,7 +286,7 @@ export function BrainDumpBar({
                       type="button"
                       disabled={pendingTemp}
                       onClick={() => onQuickMoveTask(t, TaskBucket.LATER)}
-                      className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                      className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
                     >
                       لاحقاً
                     </button>
@@ -289,7 +295,7 @@ export function BrainDumpBar({
                     type="button"
                     disabled={pendingTemp}
                     onClick={() => onMoveToParking(t)}
-                    className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
                   >
                     للذاكرة
                   </button>
@@ -301,7 +307,7 @@ export function BrainDumpBar({
                       onChange={(e) =>
                         void onLinkGoal(t.id, e.target.value ? e.target.value : null)
                       }
-                      className="surface-input rounded-md px-1.5 py-0.5 text-[10px] outline-none disabled:opacity-40"
+                      className="surface-input rounded-md px-1.5 py-0.5 text-xs disabled:opacity-40"
                     >
                       <option value="">بدون هدف</option>
                       {goals.map((g) => (

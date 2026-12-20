@@ -11,6 +11,7 @@ import {
   WorkweekPreset,
 } from '@adhd-sec-brain/shared';
 import {
+  AlertCircle,
   Bell,
   Coffee,
   KeyRound,
@@ -92,11 +93,27 @@ export function SettingsDrawer({
     openrouter: '',
   });
   const [busyProvider, setBusyProvider] = useState<AiProviderName | null>(null);
+  const [confirmDeleteProvider, setConfirmDeleteProvider] = useState<AiProviderName | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) setErrorMsg(null);
+    if (!open) {
+      setErrorMsg(null);
+      setConfirmDeleteProvider(null);
+    }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -169,11 +186,14 @@ export function SettingsDrawer({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-drawer-title"
         className="w-full max-w-lg h-full surface-panel p-5 sm:p-6 space-y-5 overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 id="settings-drawer-title" className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
             <Settings className="w-4 h-4" style={{ color: 'var(--accent)' }} />
             <span>إعدادات ذِهن وملف التركيز</span>
           </h2>
@@ -212,14 +232,11 @@ export function SettingsDrawer({
 
         {errorMsg ? (
           <div
-            className="rounded-xl border px-3 py-2 text-xs"
-            style={{
-              background: 'var(--accent-soft)',
-              borderColor: 'var(--accent-border)',
-              color: 'var(--accent-text)',
-            }}
+            role="alert"
+            className="rounded-xl px-3 py-2 text-xs surface-danger flex items-center gap-2"
           >
-            {errorMsg}
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
           </div>
         ) : null}
 
@@ -395,17 +412,18 @@ export function SettingsDrawer({
             </div>
 
             {/* Focus Defaults & Safe Caps */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-default-minutes" className="block text-[var(--text-secondary)] font-semibold">
                   مدة الجلسة الافتراضية
                 </label>
                 <select
+                  id="settings-default-minutes"
                   value={profile.defaultFocusMinutes}
                   onChange={(e) =>
                     void onUpdateProfile({ defaultFocusMinutes: Number(e.target.value) })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   <option value={2}>٢ د (شرارة)</option>
                   <option value={15}>١٥ دقيقة</option>
@@ -414,10 +432,11 @@ export function SettingsDrawer({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-hyperfocus" className="block text-[var(--text-secondary)] font-semibold">
                   تنبيه الاستغراق الطويل
                 </label>
                 <select
+                  id="settings-hyperfocus"
                   value={profile.hyperfocusCheckMinutes ?? ''}
                   onChange={(e) =>
                     void onUpdateProfile({
@@ -426,7 +445,7 @@ export function SettingsDrawer({
                         : null,
                     })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   <option value="45">بعد ٤٥ دقيقة</option>
                   <option value="60">بعد ٦٠ دقيقة</option>
@@ -434,15 +453,16 @@ export function SettingsDrawer({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-today-cap" className="block text-[var(--text-secondary)] font-semibold">
                   حد مهام اليوم (٢–٤)
                 </label>
                 <select
+                  id="settings-today-cap"
                   value={profile.maxTodayCap}
                   onChange={(e) =>
                     void onUpdateProfile({ maxTodayCap: Number(e.target.value) })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   <option value={2}>٢ مهام (خفيف جداً)</option>
                   <option value={3}>٣ مهام (موصى به)</option>
@@ -450,15 +470,16 @@ export function SettingsDrawer({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-goals-cap" className="block text-[var(--text-secondary)] font-semibold">
                   حد الأهداف النشطة (٢–٤)
                 </label>
                 <select
+                  id="settings-goals-cap"
                   value={profile.maxSpotlightGoals}
                   onChange={(e) =>
                     void onUpdateProfile({ maxSpotlightGoals: Number(e.target.value) })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   <option value={2}>٢ أهداف</option>
                   <option value={3}>٣ أهداف (موصى به)</option>
@@ -466,34 +487,36 @@ export function SettingsDrawer({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-workweek" className="block text-[var(--text-secondary)] font-semibold">
                   أيام العمل المتكررة
                 </label>
                 <select
+                  id="settings-workweek"
                   value={profile.workweekPreset}
                   onChange={(e) =>
                     void onUpdateProfile({
                       workweekPreset: e.target.value as WorkweekPreset,
                     })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   <option value={WorkweekPreset.SUN_THU}>الأحد – الخميس</option>
                   <option value={WorkweekPreset.MON_FRI}>الإثنين – الجمعة</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-logical-day" className="block text-[var(--text-secondary)] font-semibold">
                   بداية اليوم المنطقي
                 </label>
                 <select
+                  id="settings-logical-day"
                   value={profile.logicalDayStartHour}
                   onChange={(e) =>
                     void onUpdateProfile({
                       logicalDayStartHour: Number(e.target.value),
                     })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   {[2, 3, 4, 5, 6].map((h) => (
                     <option key={h} value={h}>
@@ -501,19 +524,23 @@ export function SettingsDrawer({
                     </option>
                   ))}
                 </select>
+                <p className="text-xs text-[var(--text-muted)] leading-snug">
+                  تُحسب المهام السابقة بعد هذه الساعة حتى لا يُسجّل السهر كتأخير.
+                </p>
               </div>
               <div className="space-y-1">
-                <label className="block text-[var(--text-secondary)] font-semibold">
+                <label htmlFor="settings-evening-hour" className="block text-[var(--text-secondary)] font-semibold">
                   بداية تذكير المساء
                 </label>
                 <select
+                  id="settings-evening-hour"
                   value={profile.eveningWindDownHour}
                   onChange={(e) =>
                     void onUpdateProfile({
                       eveningWindDownHour: Number(e.target.value),
                     })
                   }
-                  className="w-full surface-input rounded-xl px-3 py-2 outline-none"
+                  className="w-full surface-input rounded-xl px-3 py-2"
                 >
                   {[18, 19, 20, 21, 22].map((h) => (
                     <option key={h} value={h}>
@@ -536,7 +563,7 @@ export function SettingsDrawer({
                   <span>إشعارات المتصفح الهادئة (نهاية المؤقت/الاستراحة)</span>
                 </span>
                 <span
-                  className="text-[11px] px-2 py-0.5 rounded-full font-bold"
+                  className="text-xs px-2 py-0.5 rounded-full font-bold"
                   style={{
                     background: profile.notificationsEnabled
                       ? 'var(--win-soft)'
@@ -565,10 +592,10 @@ export function SettingsDrawer({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold"
+                  className="min-h-[38px] px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold"
                   style={{
-                    background: 'var(--accent-soft)',
-                    color: 'var(--accent-text)',
+                    background: 'var(--danger-soft)',
+                    color: 'var(--danger-text)',
                   }}
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -592,11 +619,12 @@ export function SettingsDrawer({
             <form onSubmit={handleAddBreakItem} className="flex items-center gap-2">
               <input
                 type="text"
+                aria-label="نشاط استراحة سريع"
                 value={newBreakItem}
                 onChange={(e) => setNewBreakItem(e.target.value)}
                 maxLength={120}
                 placeholder="أضف نشاط استراحة سريع (مثل: استمع لآية / تمشّ دقيقتين)..."
-                className="flex-1 surface-input rounded-xl px-3 py-2 text-xs outline-none"
+                className="flex-1 surface-input rounded-xl px-3 py-2 text-xs"
               />
               <button
                 type="submit"
@@ -659,18 +687,18 @@ export function SettingsDrawer({
                         <span>{meta.label}</span>
                         {configured ? (
                           <span
-                            className="text-[10px] px-2 py-0.5 rounded-full font-medium"
+                            className="text-xs px-2 py-0.5 rounded-full font-medium"
                             style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
                           >
                             مُفعّل ({status?.keyHint})
                           </span>
                         ) : (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full surface-input text-[var(--text-muted)]">
+                          <span className="text-xs px-2 py-0.5 rounded-full surface-input text-[var(--text-muted)]">
                             غير مضاف
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">
                         {meta.hint}
                       </p>
                     </div>
@@ -678,7 +706,7 @@ export function SettingsDrawer({
                       href={meta.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[11px] hover:underline"
+                      className="text-xs hover:underline"
                       style={{ color: 'var(--accent-text)' }}
                     >
                       {meta.urlLabel} ↗
@@ -688,6 +716,7 @@ export function SettingsDrawer({
                   <div className="flex items-center gap-2">
                     <input
                       type="password"
+                      aria-label={`مفتاح ${meta.label}`}
                       dir="ltr"
                       value={inputs[meta.provider]}
                       onChange={(e) =>
@@ -701,12 +730,12 @@ export function SettingsDrawer({
                           ? 'أدخل مفتاحاً جديداً لاستبدال الحالي'
                           : 'ألصق مفتاح API هنا...'
                       }
-                      className="flex-1 surface-input rounded-xl px-3 py-1.5 text-xs outline-none"
+                      className="flex-1 surface-input rounded-xl px-3 py-1.5 text-xs"
                     />
                     <button
                       type="submit"
                       disabled={busy || !inputs[meta.provider].trim()}
-                      className="px-3 py-1.5 rounded-xl cta-primary disabled:opacity-45 text-xs font-semibold shrink-0"
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl cta-primary disabled:opacity-45 text-xs font-semibold shrink-0"
                     >
                       {busy ? '...' : 'حفظ'}
                     </button>
@@ -714,13 +743,45 @@ export function SettingsDrawer({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void handleDeleteKey(meta.provider)}
-                        className="px-2.5 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] shrink-0"
+                        onClick={() =>
+                          setConfirmDeleteProvider((prev) =>
+                            prev === meta.provider ? null : meta.provider,
+                          )
+                        }
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] hover:text-[var(--danger-text)] shrink-0"
                       >
                         حذف
                       </button>
                     ) : null}
                   </div>
+                  {confirmDeleteProvider === meta.provider ? (
+                    <div
+                      role="alert"
+                      className="rounded-xl p-2.5 surface-danger flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span>حذف مفتاح {meta.label}؟</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            await handleDeleteKey(meta.provider);
+                            setConfirmDeleteProvider(null);
+                          }}
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg cta-danger font-semibold disabled:opacity-50"
+                        >
+                          تأكيد
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteProvider(null)}
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg surface-card text-[var(--text-secondary)]"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </form>
               );
             })}

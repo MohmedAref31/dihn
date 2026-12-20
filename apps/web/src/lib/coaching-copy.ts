@@ -73,7 +73,7 @@ export function getTaskCompletedMessage(
       return `أُنجزت "${taskTitle}"${minsBit}.`;
     case CoachingTone.WARM:
     default:
-      return `عاش! أتممت "${taskTitle}"${minsBit} — فخور بتقدّمك اليوم.`;
+      return `أحسنت! أتممت "${taskTitle}"${minsBit} — خطوة تُحسب لك اليوم.`;
   }
 }
 

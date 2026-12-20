@@ -71,11 +71,13 @@ export function DailyFlowBanner({
 }: Props) {
   const [busySweep, setBusySweep] = useState(false);
   const [expandIndividual, setExpandIndividual] = useState(false);
+  const [confirmLetGoAll, setConfirmLetGoAll] = useState(false);
 
   const handleSweep = async (action: StaleSweepAction) => {
     setBusySweep(true);
     try {
       await onSweepAllStale(action);
+      setConfirmLetGoAll(false);
     } finally {
       setBusySweep(false);
     }
@@ -98,7 +100,7 @@ export function DailyFlowBanner({
             <button
               type="button"
               onClick={onDismissDailyLaunch}
-              className="text-[11px] px-2.5 py-1 rounded-lg surface-card text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1 shrink-0"
+              className="min-h-[34px] text-xs px-2.5 py-1 rounded-lg surface-card text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1 shrink-0"
             >
               <span>تخطي</span>
               <X className="w-3 h-3" />
@@ -141,8 +143,12 @@ export function DailyFlowBanner({
               <button
                 type="button"
                 onClick={() => void onStartSpark()}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1"
-                style={{ background: 'var(--win)', color: 'var(--win-on)' }}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 border"
+                style={{
+                  background: 'var(--win-soft)',
+                  borderColor: 'var(--win-border)',
+                  color: 'var(--win-text)',
+                }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>ابدأ دقيقتين</span>
@@ -160,7 +166,7 @@ export function DailyFlowBanner({
                 <button
                   type="button"
                   onClick={() => setExpandIndividual((v) => !v)}
-                  className="text-[11px] underline text-[var(--text-secondary)]"
+                  className="text-xs underline text-[var(--text-secondary)]"
                 >
                   {expandIndividual ? 'إخفاء التفاصيل' : 'مراجعة واحدة بواحدة'}
                 </button>
@@ -194,12 +200,40 @@ export function DailyFlowBanner({
                 <button
                   type="button"
                   disabled={busySweep}
-                  onClick={() => void handleSweep(StaleSweepAction.LET_GO)}
-                  className="px-3 py-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  onClick={() => setConfirmLetGoAll((v) => !v)}
+                  className="min-h-[34px] px-3 py-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-soft)] smooth-t"
                 >
                   صفحة نظيفة (تخلَّ عنها)
                 </button>
               </div>
+
+              {confirmLetGoAll ? (
+                <div
+                  role="alert"
+                  className="rounded-xl p-3 surface-danger flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <span className="font-medium">
+                    التخلي عن {staleTasks.length} مهام سابقة؟ (يمكنك التراجع فور الحذف)
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busySweep}
+                      onClick={() => void handleSweep(StaleSweepAction.LET_GO)}
+                      className="min-h-[34px] px-3 py-1.5 rounded-lg cta-danger font-bold disabled:opacity-50"
+                    >
+                      نعم، صفحة نظيفة
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLetGoAll(false)}
+                      className="min-h-[34px] px-3 py-1.5 rounded-lg surface-card text-[var(--text-secondary)]"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               {expandIndividual ? (
                 <div className="space-y-1.5 pt-1">
@@ -215,21 +249,21 @@ export function DailyFlowBanner({
                         <button
                           type="button"
                           onClick={() => void onKeepSingleStale(t.id)}
-                          className="px-2 py-1 rounded-lg surface-card text-[11px]"
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg surface-card text-xs"
                         >
                           اليوم
                         </button>
                         <button
                           type="button"
                           onClick={() => void onParkSingleStale(t)}
-                          className="px-2 py-1 rounded-lg surface-card text-[11px]"
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg surface-card text-xs"
                         >
                           الذاكرة
                         </button>
                         <button
                           type="button"
                           onClick={() => void onLetGoSingleStale(t)}
-                          className="px-2 py-1 rounded-lg text-[11px] text-[var(--text-muted)]"
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--danger-text)]"
                         >
                           اتركها
                         </button>

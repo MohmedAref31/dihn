@@ -28,6 +28,7 @@ import {
 } from '@adhd-sec-brain/shared';
 import {
   Activity,
+  AlertCircle,
   Battery,
   BatteryCharging,
   Flame,
@@ -335,25 +336,57 @@ export function CockpitWorkspace() {
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName;
+      const inField =
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        activeTag === 'SELECT' ||
+        (document.activeElement instanceof HTMLElement &&
+          document.activeElement.isContentEditable);
+      const anyOverlayOpen =
+        paletteOpen || settingsOpen || pulseOpen || nightBriefOpen;
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
-      } else if (
-        e.key === '/' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        document.activeElement?.tagName !== 'SELECT'
-      ) {
+      } else if (e.key === '/' && !inField && !anyOverlayOpen) {
         e.preventDefault();
         setPaletteOpen(true);
+      } else if (
+        e.code === 'KeyD' &&
+        !inField &&
+        !anyOverlayOpen &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        const dumpInput = document.getElementById('brain-dump-input');
+        if (dumpInput) {
+          e.preventDefault();
+          dumpInput.focus();
+        }
+      } else if (
+        e.code === 'KeyT' &&
+        !inField &&
+        !anyOverlayOpen &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        board?.nowTask
+      ) {
+        e.preventDefault();
+        setTunnelMode((v) => !v);
       } else if (e.key === 'Escape') {
         if (paletteOpen) setPaletteOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
+        else if (pulseOpen) setPulseOpen(false);
+        else if (nightBriefOpen) setNightBriefOpen(false);
         else if (tunnelMode) setTunnelMode(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [paletteOpen, tunnelMode]);
+  }, [paletteOpen, settingsOpen, pulseOpen, nightBriefOpen, tunnelMode, board?.nowTask]);
 
   useEffect(() => {
     if (tunnelMode && !board?.nowTask) {
@@ -904,13 +937,40 @@ export function CockpitWorkspace() {
   };
 
   const handleDeleteCapture = async (captureId: string) => {
+    const deletedNote = board?.memoryNotes.find((n) => n.id === captureId);
     const res = await engine.runOptimistic({
       apply: (snap) => applyDeleteNote(snap, captureId),
       request: () => dihnApi.deleteCapture(captureId),
       errorMessage: 'تعذر إزالة المذكرة من خزنة الذاكرة.',
     });
     if (res.ok) {
-      showToast('تمت إزالة المذكرة من خزنة الذاكرة.');
+      showToast(
+        'تمت إزالة المذكرة من خزنة الذاكرة.',
+        deletedNote
+          ? async () => {
+              try {
+                await dihnApi.parkCapture({
+                  title: deletedNote.title,
+                  body: deletedNote.body,
+                  url: deletedNote.url,
+                  kind: deletedNote.kind,
+                  tags: deletedNote.tags,
+                  goalId: deletedNote.goalId,
+                  linkedTaskId: deletedNote.linkedTaskId,
+                  isPinned: deletedNote.isPinned,
+                });
+                await refreshBoard({ force: true, quiet: true });
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : 'تعذر استرجاع المذكرة.',
+                  undefined,
+                  undefined,
+                  'error',
+                );
+              }
+            }
+          : undefined,
+      );
     }
   };
 
@@ -1058,7 +1118,19 @@ export function CockpitWorkspace() {
       errorMessage: 'تعذر إتمام الهدف.',
     });
     if (res.ok) {
-      showToast('إنجاز رائع! اكتمل الهدف بنجاح.');
+      showToast('إنجاز رائع! اكتمل الهدف بنجاح.', async () => {
+        try {
+          await dihnApi.updateGoal(goalId, { status: GoalStatus.SPOTLIGHT });
+          await refreshBoard({ force: true, quiet: true });
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : 'تعذر التراجع عن إتمام الهدف.',
+            undefined,
+            undefined,
+            'error',
+          );
+        }
+      });
     }
   };
 
@@ -1126,6 +1198,10 @@ export function CockpitWorkspace() {
   };
 
   const handleSweepAllStale = async (action: StaleSweepAction) => {
+    const sweptTasks =
+      action === StaleSweepAction.LET_GO
+        ? (board?.staleYesterday ?? []).map((t) => ({ id: t.id, bucket: t.bucket }))
+        : [];
     const res = await engine.runOptimistic({
       apply: (snap) => applySweepStaleTasks(snap, action),
       request: () => dihnApi.sweepStaleTasks(action),
@@ -1133,7 +1209,30 @@ export function CockpitWorkspace() {
       backgroundRefresh: scheduleQuietRefresh,
     });
     if (res.ok) {
-      showToast(`تم ترتيب ${res.value.affectedCount} مهام سابقة بنظافة.`);
+      showToast(
+        `تم ترتيب ${res.value.affectedCount} مهام سابقة بنظافة.`,
+        sweptTasks.length > 0
+          ? async () => {
+              try {
+                await Promise.all(
+                  sweptTasks.map((t) =>
+                    dihnApi.updateTask(t.id, { bucket: t.bucket }),
+                  ),
+                );
+                await refreshBoard({ force: true, quiet: true });
+              } catch (err) {
+                showToast(
+                  err instanceof Error
+                    ? err.message
+                    : 'تعذر استرجاع المهام السابقة.',
+                  undefined,
+                  undefined,
+                  'error',
+                );
+              }
+            }
+          : undefined,
+      );
     }
   };
 
@@ -1375,13 +1474,40 @@ export function CockpitWorkspace() {
   };
 
   const handleDeleteRecurringStep = async (goalId: string, stepId: string) => {
+    const deletedStep = board?.goals.spotlight
+      .find((g) => g.id === goalId)
+      ?.recurringSteps.find((s) => s.id === stepId);
     const res = await engine.runOptimistic({
       apply: (snap) => applyDeleteRecurringStep(snap, goalId, stepId),
       request: () => dihnApi.deleteRecurringStep(goalId, stepId),
       errorMessage: 'تعذر حذف الخطوة المتكررة.',
     });
     if (res.ok) {
-      showToast('تم حذف الخطوة المتكررة.');
+      showToast(
+        'تم حذف الخطوة المتكررة.',
+        deletedStep
+          ? async () => {
+              try {
+                await dihnApi.createRecurringStep(goalId, {
+                  title: deletedStep.title,
+                  entryStep: deletedStep.entryStep,
+                  estimatedMinutes: deletedStep.estimatedMinutes,
+                  cadence: deletedStep.cadence,
+                });
+                await refreshBoard({ force: true, quiet: true });
+              } catch (err) {
+                showToast(
+                  err instanceof Error
+                    ? err.message
+                    : 'تعذر استرجاع الخطوة المتكررة.',
+                  undefined,
+                  undefined,
+                  'error',
+                );
+              }
+            }
+          : undefined,
+      );
     }
   };
 
@@ -1602,12 +1728,12 @@ export function CockpitWorkspace() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => void handleCycleEnergy()}
                   title="تبديل حالة الطاقة الحالية"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-primary)] font-medium smooth-t"
+                  className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-primary)] font-medium smooth-t"
                 >
                   <EnergyIcon
                     className="w-3.5 h-3.5"
@@ -1626,11 +1752,11 @@ export function CockpitWorkspace() {
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
+                  className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
                 >
                   <Search className="w-3.5 h-3.5" />
                   <span>بحث</span>
-                  <kbd className="hidden md:inline text-[10px] opacity-70 font-mono">
+                  <kbd className="hidden md:inline text-xs opacity-70 font-mono">
                     Ctrl+K
                   </kbd>
                 </button>
@@ -1638,7 +1764,7 @@ export function CockpitWorkspace() {
                 <button
                   type="button"
                   onClick={() => setPulseOpen(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
+                  className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
                 >
                   <Activity className="w-3.5 h-3.5" style={{ color: 'var(--win-text)' }} />
                   <span>
@@ -1651,7 +1777,7 @@ export function CockpitWorkspace() {
                   type="button"
                   onClick={() => setSettingsOpen(true)}
                   aria-label="الإعدادات"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t relative"
+                  className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t relative"
                 >
                   <Settings className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">التخصيص</span>
@@ -1685,20 +1811,20 @@ export function CockpitWorkspace() {
 
         {errorMsg ? (
           <div
-            className="rounded-2xl p-4 border text-xs flex items-center justify-between gap-3"
-            style={{
-              background: 'var(--accent-soft)',
-              borderColor: 'var(--accent-border)',
-            }}
+            role="alert"
+            className="rounded-2xl p-4 surface-danger text-xs flex items-center justify-between gap-3"
           >
-            <span style={{ color: 'var(--accent-text)' }}>{errorMsg}</span>
+            <span className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </span>
             <button
               type="button"
               onClick={() => {
                 setLoading(true);
                 void refreshBoard();
               }}
-              className="px-3 py-1.5 rounded-lg cta-primary font-semibold"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg cta-danger font-semibold shrink-0"
             >
               إعادة المحاولة
             </button>
@@ -1945,19 +2071,23 @@ export function CockpitWorkspace() {
                 className="toast-in surface-panel rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs border"
                 style={{
                   borderColor: isError
-                    ? 'var(--accent-border)'
+                    ? 'var(--danger-border)'
                     : 'var(--border-subtle)',
-                  background: isError ? 'var(--accent-soft)' : undefined,
+                  background: isError
+                    ? 'color-mix(in srgb, var(--danger) 14%, var(--bg-surface))'
+                    : undefined,
                 }}
               >
                 <span
+                  className="flex items-center gap-2"
                   style={{
                     color: isError
-                      ? 'var(--accent-text)'
+                      ? 'var(--danger-text)'
                       : 'var(--text-primary)',
                   }}
                 >
-                  {item.message}
+                  {isError ? <AlertCircle className="w-4 h-4 shrink-0" /> : null}
+                  <span>{item.message}</span>
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
                   {item.retry ? (
@@ -1969,7 +2099,7 @@ export function CockpitWorkspace() {
                         if (retryFn) await retryFn();
                       }}
                       className="font-bold hover:underline"
-                      style={{ color: 'var(--accent-text)' }}
+                      style={{ color: 'var(--danger-text)' }}
                     >
                       إعادة المحاولة
                     </button>

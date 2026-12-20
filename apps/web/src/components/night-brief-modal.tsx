@@ -5,7 +5,7 @@ import {
   NightBriefDto,
   TaskDto,
 } from '@adhd-sec-brain/shared';
-import { Mic, Moon, Square, X } from 'lucide-react';
+import { AlertCircle, Mic, Moon, Square, X } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   formatRecordSeconds,
@@ -101,6 +101,18 @@ export function NightBriefModal({
     }
   }, [open, pendingBrief, stopIfRecording, clearVoiceError]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const canSave = Boolean(selectedTaskId || customTitle.trim());
@@ -146,11 +158,18 @@ export function NightBriefModal({
     <div
       className="fixed inset-0 z-50 backdrop-blur-sm flex items-center justify-center p-4"
       style={{ background: 'var(--modal-backdrop)' }}
+      onClick={onClose}
     >
-      <div className="w-full max-w-lg rounded-3xl surface-panel p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="night-brief-title"
+        className="w-full max-w-lg rounded-3xl surface-panel p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+            <h2 id="night-brief-title" className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
               <Moon className="w-4 h-4" style={{ color: 'var(--win-text)' }} />
               <span>إغلاق المساء — تهيئة غدٍ بهدوء</span>
             </h2>
@@ -202,11 +221,12 @@ export function NightBriefModal({
           ) : null}
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+            <label htmlFor="night-brief-custom-title" className="block text-xs font-semibold text-[var(--text-secondary)]">
               أو اكتب أو سجّل صوتياً أول خطوة لغدٍ:
             </label>
             <div className="flex items-center gap-2">
               <input
+                id="night-brief-custom-title"
                 ref={inputRef}
                 type="text"
                 maxLength={240}
@@ -218,7 +238,7 @@ export function NightBriefModal({
                   }
                 }}
                 placeholder="مثال: مراجعة مسودة التقرير لمدة دقيقتين..."
-                className="flex-1 surface-input rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="flex-1 surface-input rounded-xl px-3.5 py-2.5 text-sm"
               />
               <button
                 type="button"
@@ -273,7 +293,7 @@ export function NightBriefModal({
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-[#D8CFD3]">
+            <div className="text-xs font-semibold text-[var(--text-secondary)]">
               طاقة الصباح المتوقعة:
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -292,7 +312,7 @@ export function NightBriefModal({
                     }}
                   >
                     <div className="text-xs font-bold">{opt.label}</div>
-                    <div className="text-[10px] text-[var(--text-muted)] leading-snug">
+                    <div className="text-xs text-[var(--text-muted)] leading-snug">
                       {opt.hint}
                     </div>
                   </button>
@@ -303,14 +323,11 @@ export function NightBriefModal({
 
           {errorMsg ? (
             <div
-              className="rounded-xl border px-3 py-2 text-xs"
-              style={{
-                background: 'var(--accent-soft)',
-                borderColor: 'var(--accent-border)',
-                color: 'var(--accent-text)',
-              }}
+              role="alert"
+              className="rounded-xl px-3 py-2 text-xs surface-danger flex items-center gap-2"
             >
-              {errorMsg}
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
           ) : null}
 
@@ -320,8 +337,11 @@ export function NightBriefModal({
                 type="button"
                 disabled={busy}
                 onClick={handleClear}
-                className="px-3.5 py-2 rounded-xl surface-card text-xs disabled:opacity-50"
-                style={{ color: 'var(--accent-text)' }}
+                className="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-medium disabled:opacity-50"
+                style={{
+                  background: 'var(--danger-soft)',
+                  color: 'var(--danger-text)',
+                }}
               >
                 إلغاء المساء
               </button>
