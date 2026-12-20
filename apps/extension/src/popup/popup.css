@@ -398,3 +398,18 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.ext-audio-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ext-volume-slider {
+  width: 72px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

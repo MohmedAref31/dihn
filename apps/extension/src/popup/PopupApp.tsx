@@ -8,6 +8,7 @@ import {
   FocusStatsDto,
   MemoryNoteKind,
   SensoryTheme,
+  SoundscapeType,
   TaskBucket,
   TaskDto,
   UnifiedSearchResultDto,
@@ -28,10 +29,21 @@ import {
   Settings,
   Sparkles,
   Square,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExtApiError, extApi } from '../shared/api';
+import {
+  AudioPlaybackState,
+  getFocusAudioState,
+  playFocusEndChime,
+  setFocusAudioVolume,
+  startFocusAudio,
+  stopFocusAudio,
+} from '../shared/audio-bridge';
+import { SOUNDSCAPE_CYCLE, SOUNDSCAPE_LABELS } from '../shared/soundscape';
 import {
   clearAuthToken,
   ExtensionConfig,
@@ -135,8 +147,8 @@ export function PopupApp() {
   // Login & Server settings
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [apiUrlInput, setApiUrlInput] = useState('http://localhost:3001');
-  const [webUrlInput, setWebUrlInput] = useState('http://localhost:3000');
+  const [apiUrlInput, setApiUrlInput] = useState('https://dihn-api.vercel.app');
+  const [webUrlInput, setWebUrlInput] = useState('https://dihn-navy.vercel.app');
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
@@ -157,6 +169,11 @@ export function PopupApp() {
   const [driftedOpen, setDriftedOpen] = useState(false);
   const [distractionText, setDistractionText] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [audioState, setAudioState] = useState<AudioPlaybackState>({
+    playing: false,
+    soundscape: SoundscapeType.OFF,
+    volume: 0.28,
+  });
 
   // Memory Vault search
   const [vaultQuery, setVaultQuery] = useState('');
@@ -170,6 +187,7 @@ export function PopupApp() {
   } | null>(null);
 
   const captureInputRef = useRef<HTMLInputElement>(null);
+  const chimedSessionKeyRef = useRef<string | null>(null);
 
   const showToast = useCallback(
     (message: string, actionLabel?: string, action?: () => Promise<void>) => {
@@ -190,6 +208,14 @@ export function PopupApp() {
     setApiUrlInput(cfg.apiUrl);
     setWebUrlInput(cfg.webAppUrl);
     applyPopupTheme(cfg.cachedTheme);
+
+    void getFocusAudioState().then((liveAudio) => {
+      setAudioState({
+        playing: liveAudio.playing,
+        soundscape: liveAudio.soundscape,
+        volume: liveAudio.playing ? liveAudio.volume : cfg.soundVolume,
+      });
+    });
 
     if (!cfg.accessToken) {
       setBoard(null);
@@ -320,6 +346,15 @@ export function PopupApp() {
     remainingSeconds === 0 &&
     activeSession?.status === FocusSessionStatus.ACTIVE;
 
+  useEffect(() => {
+    if (!timedFinished || !activeSession) return;
+    const key = `${activeSession.id}:${plannedSeconds ?? 0}`;
+    if (chimedSessionKeyRef.current === key) return;
+    chimedSessionKeyRef.current = key;
+    void stopFocusAudio().then((stopped) => setAudioState(stopped));
+    void playFocusEndChime();
+  }, [timedFinished, activeSession, plannedSeconds]);
+
   const activePreset =
     PRESETS.find((p) => p.key === selectedPresetKey) ?? PRESETS[0];
   const displaySeconds = activeSession
@@ -376,6 +411,8 @@ export function PopupApp() {
   };
 
   const handleLogout = async () => {
+    const stopped = await stopFocusAudio();
+    setAudioState(stopped);
     await clearAuthToken();
     setBoard(null);
     setStats(null);
@@ -384,12 +421,64 @@ export function PopupApp() {
   };
 
   const handleOpenWebApp = () => {
-    const targetUrl = config?.webAppUrl || 'http://localhost:3000';
+    const targetUrl = config?.webAppUrl || 'https://dihn-navy.vercel.app';
     if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
       chrome.tabs.create({ url: targetUrl });
     } else {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
+  };
+
+  const maybeAutoStartAudio = async () => {
+    if (!board?.focusProfile.autoPlayAudioOnFocus) return;
+    const preferred = board.focusProfile.soundscape;
+    if (preferred === SoundscapeType.OFF) return;
+    const vol = config?.soundVolume ?? audioState.volume;
+    const nextAudio = await startFocusAudio(preferred, vol, true);
+    setAudioState(nextAudio);
+  };
+
+  const handleToggleSoundscape = async () => {
+    if (audioState.playing) {
+      const stopped = await stopFocusAudio();
+      setAudioState(stopped);
+      return;
+    }
+    const preferred = board?.focusProfile.soundscape ?? SoundscapeType.BROWN;
+    const target =
+      preferred === SoundscapeType.OFF ? SoundscapeType.BROWN : preferred;
+    const vol = config?.soundVolume ?? audioState.volume;
+    const started = await startFocusAudio(target, vol, false);
+    setAudioState(started);
+  };
+
+  const handleCycleSoundscape = async () => {
+    if (!board) return;
+    const current = board.focusProfile.soundscape;
+    const idx = SOUNDSCAPE_CYCLE.indexOf(current);
+    const nextType = SOUNDSCAPE_CYCLE[(idx + 1) % SOUNDSCAPE_CYCLE.length];
+    setBoard((prev) =>
+      prev
+        ? {
+            ...prev,
+            focusProfile: { ...prev.focusProfile, soundscape: nextType },
+          }
+        : prev,
+    );
+    if (audioState.playing) {
+      const vol = config?.soundVolume ?? audioState.volume;
+      const switched = await startFocusAudio(nextType, vol, false);
+      setAudioState(switched);
+    }
+    await extApi.updateFocusProfile({ soundscape: nextType });
+    showToast(`صوت التركيز: ${SOUNDSCAPE_LABELS[nextType]}`);
+  };
+
+  const handleVolumeChange = async (nextVol: number) => {
+    const updated = await setFocusAudioVolume(nextVol);
+    setAudioState(updated);
+    const savedCfg = await saveExtConfig({ soundVolume: updated.volume });
+    setConfig(savedCfg);
   };
 
   const handleCycleEnergy = async () => {
@@ -894,6 +983,53 @@ export function PopupApp() {
                   ))}
                 </div>
               ) : null}
+
+              {/* Soundscape Audio Controls (Persistent via Chrome Offscreen) */}
+              <div className="ext-audio-strip">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleSoundscape()}
+                    className={`ext-mode-pill ${audioState.playing ? 'active' : ''}`}
+                    title={
+                      audioState.playing
+                        ? 'إيقاف صوت التركيز'
+                        : 'تشغيل ضوضاء التركيز (تستمر في الخلفية)'
+                    }
+                  >
+                    {audioState.playing ? <Volume2 size={12} /> : <VolumeX size={12} />}
+                    <span>{audioState.playing ? 'شغّال' : 'صوت التركيز'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCycleSoundscape()}
+                    className="ext-mode-pill"
+                    title="تبديل نوع الصوت (بنية / وردية / مطر)"
+                  >
+                    <span>
+                      {SOUNDSCAPE_LABELS[
+                        audioState.playing && audioState.soundscape !== SoundscapeType.OFF
+                          ? audioState.soundscape
+                          : board.focusProfile.soundscape === SoundscapeType.OFF
+                            ? SoundscapeType.BROWN
+                            : board.focusProfile.soundscape
+                      ]}
+                    </span>
+                  </button>
+                </div>
+                {audioState.playing ? (
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={0.75}
+                    step={0.05}
+                    value={audioState.volume}
+                    onChange={(e) => void handleVolumeChange(Number(e.target.value))}
+                    aria-label="مستوى صوت التركيز"
+                    className="ext-volume-slider"
+                  />
+                ) : null}
+              </div>
             </div>
 
             {/* Session & Completion Controls */}
@@ -910,6 +1046,7 @@ export function PopupApp() {
                         mode: activePreset.mode,
                         plannedSeconds: activePreset.seconds,
                       });
+                      await maybeAutoStartAudio();
                       await loadWorkspace();
                     })
                   }
@@ -928,6 +1065,8 @@ export function PopupApp() {
                   disabled={busyAction === 'done'}
                   onClick={() =>
                     void handleRunAction('done', async () => {
+                      const stopped = await stopFocusAudio();
+                      setAudioState(stopped);
                       await extApi.updateTask(nowTask.id, { bucket: TaskBucket.DONE });
                       playQuietWinTone();
                       await loadWorkspace();
@@ -953,6 +1092,7 @@ export function PopupApp() {
                       await extApi.extendFocusSession(activeSession.id, {
                         addSeconds: 900,
                       });
+                      await maybeAutoStartAudio();
                       await loadWorkspace();
                     })
                   }
@@ -965,6 +1105,8 @@ export function PopupApp() {
                   type="button"
                   onClick={() =>
                     void handleRunAction('finish', async () => {
+                      const stopped = await stopFocusAudio();
+                      setAudioState(stopped);
                       await extApi.finishFocusSession(activeSession.id, {
                         status: FocusSessionStatus.COMPLETED,
                       });
@@ -984,6 +1126,8 @@ export function PopupApp() {
                     type="button"
                     onClick={() =>
                       void handleRunAction('pause', async () => {
+                        const stopped = await stopFocusAudio();
+                        setAudioState(stopped);
                         await extApi.pauseFocusSession(activeSession.id);
                         await loadWorkspace();
                       })
@@ -1000,6 +1144,7 @@ export function PopupApp() {
                     onClick={() =>
                       void handleRunAction('resume', async () => {
                         await extApi.resumeFocusSession(activeSession.id);
+                        await maybeAutoStartAudio();
                         await loadWorkspace();
                       })
                     }
@@ -1014,6 +1159,8 @@ export function PopupApp() {
                   type="button"
                   onClick={() =>
                     void handleRunAction('finish', async () => {
+                      const stopped = await stopFocusAudio();
+                      setAudioState(stopped);
                       await extApi.finishFocusSession(activeSession.id, {
                         status: FocusSessionStatus.ENDED_EARLY,
                       });
@@ -1031,6 +1178,8 @@ export function PopupApp() {
                   type="button"
                   onClick={() =>
                     void handleRunAction('done', async () => {
+                      const stopped = await stopFocusAudio();
+                      setAudioState(stopped);
                       await extApi.updateTask(nowTask.id, { bucket: TaskBucket.DONE });
                       playQuietWinTone();
                       await loadWorkspace();

@@ -98,6 +98,13 @@ export const extApi = {
     });
   },
 
+  updateFocusProfile(patch: Partial<FocusProfileDto>): Promise<FocusProfileDto> {
+    return apiFetch<FocusProfileDto>('/settings/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
   submitBrainDump(rawText: string): Promise<BrainDumpResultDto> {
     return apiFetch<BrainDumpResultDto>('/brain-dumps', {
       method: 'POST',

@@ -17,6 +17,7 @@ test('MV3 manifest.json and CSP-compliant popup.html exist in dist/', () => {
   assert.ok(manifest.permissions.includes('storage'));
   assert.ok(manifest.permissions.includes('tabs'));
   assert.ok(manifest.permissions.includes('contextMenus'));
+  assert.ok(manifest.permissions.includes('offscreen'));
 
   const popupHtml = fs.readFileSync(path.join(distDir, 'popup.html'), 'utf8');
   assert.match(popupHtml, /dir="rtl"/);
@@ -26,10 +27,18 @@ test('MV3 manifest.json and CSP-compliant popup.html exist in dist/', () => {
     /<script[^>]*>[^<]+<\/script>/i,
     'MV3 forbids inline script content in popup.html',
   );
+
+  const offscreenHtml = fs.readFileSync(path.join(distDir, 'offscreen.html'), 'utf8');
+  assert.match(offscreenHtml, /<script type="module" src="offscreen\.js"><\/script>/);
+  assert.doesNotMatch(
+    offscreenHtml,
+    /<script[^>]*>[^<]+<\/script>/i,
+    'MV3 forbids inline script content in offscreen.html',
+  );
 });
 
-test('bundled popup.js, popup.css, background.js, and valid RGBA PNG icons exist', () => {
-  for (const rel of ['popup.js', 'popup.css', 'background.js']) {
+test('bundled popup.js, popup.css, background.js, offscreen.js, and valid RGBA PNG icons exist', () => {
+  for (const rel of ['popup.js', 'popup.css', 'background.js', 'offscreen.js']) {
     const p = path.join(distDir, rel);
     assert.equal(fs.existsSync(p), true, `Missing ${rel}`);
     assert.ok(fs.statSync(p).size > 100, `Empty ${rel}`);

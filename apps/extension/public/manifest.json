@@ -9,7 +9,8 @@
     "tabs",
     "contextMenus",
     "alarms",
-    "notifications"
+    "notifications",
+    "offscreen"
   ],
   "host_permissions": [
     "http://localhost:3001/*",

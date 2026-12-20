@@ -1,10 +1,12 @@
 import { SensoryTheme } from '@adhd-sec-brain/shared';
+import { clampVolume } from './soundscape';
 
 export interface ExtensionConfig {
   accessToken: string;
   apiUrl: string;
   webAppUrl: string;
   cachedTheme: SensoryTheme;
+  soundVolume: number;
 }
 
 const DEFAULT_CONFIG: ExtensionConfig = {
@@ -12,6 +14,7 @@ const DEFAULT_CONFIG: ExtensionConfig = {
   apiUrl: 'https://dihn-api.vercel.app',
   webAppUrl: 'https://dihn-navy.vercel.app',
   cachedTheme: SensoryTheme.OBSIDIAN,
+  soundVolume: 0.28,
 };
 
 const STORAGE_KEY = 'dihn_extension_config';
@@ -35,6 +38,10 @@ export async function getExtConfig(): Promise<ExtensionConfig> {
       cachedTheme: isSensoryTheme(stored.cachedTheme)
         ? stored.cachedTheme
         : DEFAULT_CONFIG.cachedTheme,
+      soundVolume:
+        typeof stored.soundVolume === 'number'
+          ? clampVolume(stored.soundVolume)
+          : DEFAULT_CONFIG.soundVolume,
     };
   }
 
@@ -49,6 +56,10 @@ export async function getExtConfig(): Promise<ExtensionConfig> {
       cachedTheme: isSensoryTheme(stored.cachedTheme)
         ? stored.cachedTheme
         : DEFAULT_CONFIG.cachedTheme,
+      soundVolume:
+        typeof stored.soundVolume === 'number'
+          ? clampVolume(stored.soundVolume)
+          : DEFAULT_CONFIG.soundVolume,
     };
   } catch {
     return { ...DEFAULT_CONFIG };
@@ -74,6 +85,10 @@ export async function saveExtConfig(
       patch.cachedTheme !== undefined && isSensoryTheme(patch.cachedTheme)
         ? patch.cachedTheme
         : current.cachedTheme,
+    soundVolume:
+      patch.soundVolume !== undefined
+        ? clampVolume(patch.soundVolume)
+        : current.soundVolume,
   };
 
   if (hasChromeStorage()) {

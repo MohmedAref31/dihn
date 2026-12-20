@@ -158,6 +158,10 @@ function copyStaticAssets() {
     path.join(distDir, 'popup.html'),
   );
   fs.copyFileSync(
+    path.join(rootDir, 'public', 'offscreen.html'),
+    path.join(distDir, 'offscreen.html'),
+  );
+  fs.copyFileSync(
     path.join(rootDir, 'src', 'popup', 'popup.css'),
     path.join(distDir, 'popup.css'),
   );
@@ -196,7 +200,12 @@ async function run() {
       entryPoints: [path.join(rootDir, 'src', 'background', 'index.ts')],
       outfile: path.join(distDir, 'background.js'),
     });
-    await Promise.all([ctxPopup.watch(), ctxBg.watch()]);
+    const ctxOffscreen = await esbuild.context({
+      ...common,
+      entryPoints: [path.join(rootDir, 'src', 'offscreen', 'index.ts')],
+      outfile: path.join(distDir, 'offscreen.js'),
+    });
+    await Promise.all([ctxPopup.watch(), ctxBg.watch(), ctxOffscreen.watch()]);
     console.log('[extension] watching...');
     return;
   }
@@ -211,6 +220,11 @@ async function run() {
       ...common,
       entryPoints: [path.join(rootDir, 'src', 'background', 'index.ts')],
       outfile: path.join(distDir, 'background.js'),
+    }),
+    esbuild.build({
+      ...common,
+      entryPoints: [path.join(rootDir, 'src', 'offscreen', 'index.ts')],
+      outfile: path.join(distDir, 'offscreen.js'),
     }),
   ]);
   console.log('[extension] built dist/ successfully.');
