@@ -37,7 +37,9 @@ import {
   WorkweekPreset,
 } from '@adhd-sec-brain/shared';
 
-const API_BASE =
+import { clearSwAuthConfig, syncSwAuthConfig } from './sw-auth-bridge';
+
+export const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
 
 const AUTH_TOKEN_STORAGE_KEY = 'dihn_auth_token';
@@ -62,11 +64,17 @@ export function getStoredAuthToken(): string {
 
 export function setStoredAuthToken(token: string): void {
   if (typeof window === 'undefined') return;
+  const trimmed = token.trim();
   try {
-    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim());
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, trimmed);
   } catch {
     // ignore storage failures
   }
+  void syncSwAuthConfig({
+    token: trimmed,
+    apiBase: API_BASE,
+    timezone: getBrowserTimeZone(),
+  });
 }
 
 export function clearStoredAuthToken(): void {
@@ -76,9 +84,10 @@ export function clearStoredAuthToken(): void {
   } catch {
     // ignore
   }
+  void clearSwAuthConfig();
 }
 
-function getBrowserTimeZone(): string {
+export function getBrowserTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
   } catch {

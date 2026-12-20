@@ -11,6 +11,8 @@ export class SoundscapeEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sourceNode: AudioBufferSourceNode | null = null;
+  private mediaDest: MediaStreamAudioDestinationNode | null = null;
+  private audioEl: HTMLAudioElement | null = null;
   private activeType: SoundscapeType = SoundscapeType.OFF;
   private volume = 0.28;
 
@@ -87,7 +89,47 @@ export class SoundscapeEngine {
 
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+
+      // Bridge through MediaStream -> <audio> when supported so OS Media Session
+      // shows a live-ticking progress bar while soundscape is actively playing.
+      let routedToMediaEl = false;
+      if (
+        typeof ctx.createMediaStreamDestination === 'function' &&
+        typeof Audio !== 'undefined'
+      ) {
+        try {
+          if (!this.mediaDest) {
+            this.mediaDest = ctx.createMediaStreamDestination();
+          }
+          if (!this.audioEl) {
+            this.audioEl = new Audio();
+            this.audioEl.setAttribute('playsinline', 'true');
+            this.audioEl.setAttribute('aria-hidden', 'true');
+          }
+          gain.connect(this.mediaDest);
+          this.audioEl.srcObject = this.mediaDest.stream;
+          const playPromise = this.audioEl.play();
+          routedToMediaEl = true;
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              // Autoplay blocked on <audio>: fall back directly to AudioContext destination
+              try {
+                gain.disconnect(this.mediaDest!);
+                gain.connect(ctx.destination);
+              } catch {
+                // ignore
+              }
+            });
+          }
+        } catch {
+          routedToMediaEl = false;
+        }
+      }
+
+      if (!routedToMediaEl) {
+        gain.connect(ctx.destination);
+      }
+
       source.start();
 
       this.sourceNode = source;
@@ -121,6 +163,14 @@ export class SoundscapeEngine {
         } catch {
           // ignore
         }
+        if (this.activeType === SoundscapeType.OFF && this.audioEl) {
+          try {
+            this.audioEl.pause();
+            this.audioEl.srcObject = null;
+          } catch {
+            // ignore
+          }
+        }
       }, 380);
     } catch {
       this.stopImmediate();
@@ -129,6 +179,16 @@ export class SoundscapeEngine {
 
   dispose(): void {
     this.stopImmediate();
+    if (this.audioEl) {
+      try {
+        this.audioEl.pause();
+        this.audioEl.srcObject = null;
+      } catch {
+        // ignore
+      }
+      this.audioEl = null;
+    }
+    this.mediaDest = null;
     if (this.ctx && this.ctx.state !== 'closed') {
       void this.ctx.close().catch(() => undefined);
     }
@@ -140,6 +200,14 @@ export class SoundscapeEngine {
       try {
         this.sourceNode.stop();
         this.sourceNode.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    if (this.audioEl) {
+      try {
+        this.audioEl.pause();
+        this.audioEl.srcObject = null;
       } catch {
         // ignore
       }

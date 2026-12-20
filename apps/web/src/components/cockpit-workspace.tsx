@@ -36,10 +36,13 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOptimisticWorkspace } from '../hooks/use-optimistic-workspace';
 import {
+  API_BASE,
   ApiError,
   clearStoredAuthToken,
   dihnApi,
+  getBrowserTimeZone,
   getStoredAuthToken,
 } from '../lib/api-client';
 import {
@@ -47,8 +50,59 @@ import {
   getTaskCompletedMessage,
 } from '../lib/coaching-copy';
 import { playWinCelebrationChime } from '../lib/focus-chime';
+import {
+  FocusNotificationController,
+  createBrowserFocusNotificationController,
+} from '../lib/focus-notification-controller';
+import {
+  OptimisticToastItem,
+  createTempId,
+} from '../lib/optimistic-workspace-engine';
 import { SoundscapeEngine } from '../lib/soundscape-engine';
+import { syncSwAuthConfig } from '../lib/sw-auth-bridge';
 import { applyThemeToDocument, getCachedTheme } from '../lib/theme-engine';
+import {
+  applyClearNightBrief,
+  applyCreateGoal,
+  applyCreateRecurringStep,
+  applyCreateTask,
+  applyDeleteGoal,
+  applyDeleteNote,
+  applyDeleteRecurringStep,
+  applyDeleteTask,
+  applyEnergySelection,
+  applyExtendSession,
+  applyFinishSessionOptimistic,
+  applyKeepYesterdayTask,
+  applyMoveTaskBucket,
+  applyParkNote,
+  applyPauseSession,
+  applyProfilePatch,
+  applyResumeSession,
+  applySavePoint,
+  applySetActiveSession,
+  applySweepStaleTasks,
+  applyTaskFieldsUpdate,
+  applyToggleMicroStep,
+  applyUpdateGoal,
+  applyUpdateNote,
+  applyUpdateRecurringStep,
+  applyUpsertNightBrief,
+  makeOptimisticFocusSession,
+  makeOptimisticGoal,
+  makeOptimisticNightBrief,
+  makeOptimisticNote,
+  makeOptimisticTask,
+  reconcileEnergyProfile,
+  reconcileFinishedSession,
+  reconcileGoal,
+  reconcileMicroStep,
+  reconcileNote,
+  reconcileProfile,
+  reconcilePromotedCapture,
+  reconcileRecurringStep,
+  reconcileTask,
+} from '../lib/workspace-reducers';
 import { BrainDumpBar } from './brain-dump-bar';
 import { CommandPalette } from './command-palette';
 import { DailyFlowBanner } from './daily-flow-banner';
@@ -58,15 +112,6 @@ import { OnboardingFlow } from './onboarding-flow';
 import { PulseDrawer } from './pulse-drawer';
 import { RailTab, SafetyRail } from './safety-rail';
 import { SettingsDrawer } from './settings-drawer';
-
-interface ToastState {
-  message: string;
-  undo?: () => Promise<void>;
-  action?: {
-    label: string;
-    run: () => Promise<void>;
-  };
-}
 
 const ENERGY_CYCLE: EnergyState[] = [
   EnergyState.HEAVY,
@@ -82,8 +127,18 @@ const ENERGY_LABELS: Record<EnergyState, string> = {
 
 export function CockpitWorkspace() {
   const router = useRouter();
-  const [board, setBoard] = useState<CockpitBoardDto | null>(null);
-  const [focusStats, setFocusStats] = useState<FocusStatsDto | null>(null);
+  const refreshBoardRef = useRef<
+    (opts?: { force?: boolean; quiet?: boolean }) => Promise<void>
+  >(async () => undefined);
+
+  const { engine, state: workspaceState } = useOptimisticWorkspace({
+    onNotFoundRefresh: () => refreshBoardRef.current({ force: true, quiet: true }),
+  });
+
+  const board = workspaceState.board;
+  const focusStats = workspaceState.focusStats;
+  const toasts = workspaceState.toasts;
+
   const [currentUser, setCurrentUser] = useState<AuthUserDto | null>(null);
   const [aiKeys, setAiKeys] = useState<AiKeyStatusDto[]>([]);
 
@@ -107,11 +162,30 @@ export function CockpitWorkspace() {
   const [lastTriage, setLastTriage] = useState<BrainDumpResultDto | null>(null);
   const [activeTab, setActiveTab] = useState<RailTab>('plan');
   const [highlightedNoteId, setHighlightedNoteId] = useState<string | null>(null);
-  const [toast, setToast] = useState<ToastState | null>(null);
   const [slowLoad, setSlowLoad] = useState(false);
 
   const lastSyncRef = useRef<number>(0);
   const soundscapeRef = useRef<SoundscapeEngine | null>(null);
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
+  const notificationControllerRef = useRef<FocusNotificationController | null>(null);
+  const sessionActionsRef = useRef<{
+    pause: (id: string) => Promise<void>;
+    resume: (id: string) => Promise<void>;
+    finish: (id: string) => Promise<void>;
+  }>({
+    pause: async () => undefined,
+    resume: async () => undefined,
+    finish: async () => undefined,
+  });
+
+  const getNotificationController = useCallback(() => {
+    if (!notificationControllerRef.current) {
+      notificationControllerRef.current = createBrowserFocusNotificationController();
+    }
+    return notificationControllerRef.current;
+  }, []);
 
   const getSoundEngine = useCallback(() => {
     if (!soundscapeRef.current) {
@@ -123,13 +197,27 @@ export function CockpitWorkspace() {
   useEffect(() => {
     const cached = getCachedTheme();
     if (cached) applyThemeToDocument(cached);
+    const token = getStoredAuthToken();
+    if (token) {
+      void syncSwAuthConfig({
+        token,
+        apiBase: API_BASE,
+        timezone: getBrowserTimeZone(),
+      });
+    }
     setLocalHour(new Date().getHours());
     const id = setInterval(() => {
       setLocalHour(new Date().getHours());
     }, 60_000);
+    const timers = toastTimersRef.current;
     return () => {
       clearInterval(id);
       soundscapeRef.current?.dispose();
+      void notificationControllerRef.current?.clear();
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
+      timers.clear();
     };
   }, []);
 
@@ -139,38 +227,56 @@ export function CockpitWorkspace() {
     }
   }, [board?.focusProfile.sensoryTheme]);
 
-  const refreshBoard = useCallback(async () => {
-    if (!getStoredAuthToken()) {
-      router.replace('/login');
-      return;
-    }
-
-    try {
-      const [nextBoard, nextStats, nextUser, nextKeys] = await Promise.all([
-        dihnApi.getBoard(),
-        dihnApi.getFocusStats(),
-        dihnApi.getMe(),
-        dihnApi.getAiKeys(),
-      ]);
-      setBoard(nextBoard);
-      setFocusStats(nextStats);
-      setCurrentUser(nextUser);
-      setAiKeys(nextKeys);
-      setErrorMsg(null);
-      lastSyncRef.current = Date.now();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        clearStoredAuthToken();
+  const refreshBoard = useCallback(
+    async (opts?: { force?: boolean; quiet?: boolean }) => {
+      if (!getStoredAuthToken()) {
         router.replace('/login');
         return;
       }
-      setErrorMsg(
-        err instanceof Error ? err.message : 'تعذر الاتصال بالخادم حالياً.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+
+      const epoch = engine.beginSync();
+      try {
+        const [nextBoard, nextStats, nextUser, nextKeys] = await Promise.all([
+          dihnApi.getBoard(),
+          dihnApi.getFocusStats(),
+          dihnApi.getMe(),
+          dihnApi.getAiKeys(),
+        ]);
+        engine.commitSync(
+          { board: nextBoard, focusStats: nextStats },
+          epoch,
+          Boolean(opts?.force),
+        );
+        setCurrentUser(nextUser);
+        setAiKeys(nextKeys);
+        if (!opts?.quiet) {
+          setErrorMsg(null);
+        }
+        lastSyncRef.current = Date.now();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          clearStoredAuthToken();
+          engine.clear();
+          router.replace('/login');
+          return;
+        }
+        if (!opts?.quiet) {
+          setErrorMsg(
+            err instanceof Error ? err.message : 'تعذر الاتصال بالخادم حالياً.',
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [engine, router],
+  );
+
+  refreshBoardRef.current = refreshBoard;
+
+  const scheduleQuietRefresh = useCallback(() => {
+    void refreshBoardRef.current({ quiet: true });
+  }, []);
 
   useEffect(() => {
     void refreshBoard();
@@ -190,7 +296,7 @@ export function CockpitWorkspace() {
       if (!getStoredAuthToken()) return;
       if (document.visibilityState && document.visibilityState !== 'visible') return;
       if (Date.now() - lastSyncRef.current > 15_000) {
-        void refreshBoard();
+        void refreshBoard({ quiet: true });
       }
     };
     document.addEventListener('visibilitychange', syncIfNeeded);
@@ -233,67 +339,102 @@ export function CockpitWorkspace() {
     (
       message: string,
       undo?: () => Promise<void>,
-      action?: ToastState['action'],
+      action?: OptimisticToastItem['action'],
+      variant: OptimisticToastItem['variant'] = 'info',
+      retry?: () => Promise<void>,
     ) => {
-      setToast({ message, undo, action });
+      engine.pushToast({ message, variant, undo, action, retry });
     },
-    [],
+    [engine],
   );
 
   useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 5500);
-    return () => clearTimeout(id);
-  }, [toast]);
+    const activeIds = new Set(toasts.map((t) => t.id));
+    for (const [id, timer] of toastTimersRef.current.entries()) {
+      if (!activeIds.has(id)) {
+        clearTimeout(timer);
+        toastTimersRef.current.delete(id);
+      }
+    }
+    for (const t of toasts) {
+      if (!toastTimersRef.current.has(t.id)) {
+        const delay = t.variant === 'error' ? 9000 : 5500;
+        const timer = setTimeout(() => {
+          toastTimersRef.current.delete(t.id);
+          engine.dismissToast(t.id);
+        }, delay);
+        toastTimersRef.current.set(t.id, timer);
+      }
+    }
+  }, [toasts, engine]);
 
   const handleLogout = () => {
     soundscapeRef.current?.stop();
     setSoundscapePlaying(false);
+    void notificationControllerRef.current?.clear();
     clearStoredAuthToken();
+    engine.clear();
     router.replace('/login');
   };
 
   const handleToggleSoundscape = useCallback(() => {
     const preferred = board?.focusProfile.soundscape ?? SoundscapeType.BROWN;
-    const engine = getSoundEngine();
-    if (engine.isPlaying) {
-      engine.stop();
+    const engineAudio = getSoundEngine();
+    if (engineAudio.isPlaying) {
+      engineAudio.stop();
       setSoundscapePlaying(false);
       return;
     }
     const target = preferred === SoundscapeType.OFF ? SoundscapeType.BROWN : preferred;
-    engine.start(target);
-    setSoundscapePlaying(engine.isPlaying);
+    engineAudio.start(target);
+    setSoundscapePlaying(engineAudio.isPlaying);
   }, [board?.focusProfile.soundscape, getSoundEngine]);
 
   const handleUpdateProfile = async (patch: Partial<FocusProfileDto>) => {
+    const prevTheme = board?.focusProfile.sensoryTheme;
+    const prevSoundscape = board?.focusProfile.soundscape;
+    const wasPlaying = soundscapePlaying;
+
     if (patch.sensoryTheme) {
       applyThemeToDocument(patch.sensoryTheme);
     }
     if (patch.soundscape !== undefined && soundscapePlaying) {
-      const engine = getSoundEngine();
+      const engineAudio = getSoundEngine();
       if (patch.soundscape === SoundscapeType.OFF) {
-        engine.stop();
+        engineAudio.stop();
         setSoundscapePlaying(false);
       } else {
-        engine.start(patch.soundscape);
-        setSoundscapePlaying(engine.isPlaying);
+        engineAudio.start(patch.soundscape);
+        setSoundscapePlaying(engineAudio.isPlaying);
       }
     }
-    try {
-      await dihnApi.updateFocusProfile(patch);
-      await refreshBoard();
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'تعذر حفظ الإعداد حالياً.',
-      );
-    }
+
+    await engine.runOptimistic({
+      apply: (snap) => applyProfilePatch(snap, patch),
+      request: () => dihnApi.updateFocusProfile(patch),
+      reconcile: (snap, profile) => reconcileProfile(snap, profile),
+      onRollback: () => {
+        if (prevTheme) applyThemeToDocument(prevTheme);
+        if (patch.soundscape !== undefined && wasPlaying && prevSoundscape && prevSoundscape !== SoundscapeType.OFF) {
+          const engineAudio = getSoundEngine();
+          engineAudio.start(prevSoundscape);
+          setSoundscapePlaying(engineAudio.isPlaying);
+        }
+      },
+      errorMessage: 'تعذر حفظ الإعداد حالياً.',
+    });
   };
 
   const handleSelectEnergy = async (energy: EnergyState) => {
-    await dihnApi.setLiveEnergy(energy);
-    await refreshBoard();
-    showToast(`تم ضبط إيقاعك على: ${ENERGY_LABELS[energy]}`);
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyEnergySelection(snap, energy),
+      request: () => dihnApi.setLiveEnergy(energy),
+      reconcile: (snap, profile) => reconcileEnergyProfile(snap, profile),
+      errorMessage: 'تعذر تحديث حالة الطاقة.',
+    });
+    if (res.ok) {
+      showToast(`تم ضبط إيقاعك على: ${ENERGY_LABELS[energy]}`);
+    }
   };
 
   const handleCycleEnergy = async () => {
@@ -302,12 +443,13 @@ export function CockpitWorkspace() {
     await handleSelectEnergy(next);
   };
 
+  // AI-generated action: calm pending indicator, no fabricated optimistic output
   const handleSubmitDump = async (rawText: string, source: BrainDumpSource) => {
     setSubmittingDump(true);
     try {
       const res = await dihnApi.submitBrainDump(rawText, source);
       setLastTriage(res);
-      await refreshBoard();
+      await refreshBoard({ force: true, quiet: true });
       if (res.overflowedToLaterCount > 0) {
         showToast(
           `اليوم مكتمل (${board?.focusCapMax ?? 3}/${board?.focusCapMax ?? 3}) لحماية تركيزك — حُفظت ${res.overflowedToLaterCount} مهام في «لاحقاً».`,
@@ -315,95 +457,179 @@ export function CockpitWorkspace() {
       } else {
         showToast('تم تفريغ الأفكار وترتيبها بهدوء.');
       }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر تفريغ الأفكار حالياً.',
+        undefined,
+        undefined,
+        'error',
+        () => handleSubmitDump(rawText, source),
+      );
     } finally {
       setSubmittingDump(false);
     }
   };
 
   const handleSubmitQuickTask = async (title: string) => {
-    setSubmittingDump(true);
-    try {
-      await dihnApi.createQuickTask({ title });
-      await refreshBoard();
+    const tempId = createTempId('task');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyCreateTask(snap, makeOptimisticTask(snap, tempId, { title })),
+      request: () => dihnApi.createQuickTask({ title }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask, tempId),
+      errorMessage: 'تعذر إضافة المهمة.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
       showToast('أُضيفت المهمة مباشرة بدون تعقيد.');
-    } finally {
-      setSubmittingDump(false);
     }
   };
 
   const handleSubmitQuickNote = async (text: string) => {
-    setSubmittingDump(true);
-    try {
-      const isUrl = /^https?:\/\/\S+$/i.test(text);
-      await dihnApi.parkCapture(
-        isUrl ? { url: text } : { title: text },
-      );
-      await refreshBoard();
-      setActiveTab('vault');
+    const isUrl = /^https?:\/\/\S+$/i.test(text);
+    const payload = isUrl ? { url: text } : { title: text };
+    const tempId = createTempId('note');
+    setActiveTab('vault');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyParkNote(snap, makeOptimisticNote(snap, tempId, payload)),
+      request: () => dihnApi.parkCapture(payload),
+      reconcile: (snap, serverNote) => reconcileNote(snap, serverNote, tempId),
+      errorMessage: 'تعذر حفظ المذكرة.',
+    });
+    if (res.ok) {
       showToast('حُفظت في خزنة الذاكرة بهدوء.');
-    } finally {
-      setSubmittingDump(false);
     }
   };
 
   const handleQuickMoveTask = async (task: TaskDto, nextBucket: TaskBucket) => {
-    try {
-      const cap = board?.focusCapMax ?? 3;
-      const swapWithTaskId =
-        nextBucket === TaskBucket.TODAY && board && board.focusCapCount >= cap
-          ? board.todayQueue[board.todayQueue.length - 1]?.id ?? board.nowTask?.id
-          : undefined;
-      await dihnApi.updateTask(task.id, { bucket: nextBucket, swapWithTaskId });
-      await refreshBoard();
+    const cap = board?.focusCapMax ?? 3;
+    const swapWithTaskId =
+      nextBucket === TaskBucket.TODAY && board && board.focusCapCount >= cap
+        ? board.todayQueue[board.todayQueue.length - 1]?.id ?? board.nowTask?.id
+        : undefined;
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyMoveTaskBucket(snap, task.id, nextBucket, swapWithTaskId),
+      request: () =>
+        dihnApi.updateTask(task.id, { bucket: nextBucket, swapWithTaskId }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر نقل المهمة.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
       showToast('تم تعديل تصنيف المهمة.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذر نقل المهمة.');
     }
   };
 
+  // AI-generated action: pending feedback, no fabricated entry step
   const handleStuck = async (taskId: string) => {
     const previousEntry = board?.nowTask?.entryStep;
-    await dihnApi.shrinkEntryStep(taskId);
-    await refreshBoard();
-    showToast(
-      'تم تصغير خطوة البداية لخطوة أخف.',
-      previousEntry
-        ? async () => {
-            await dihnApi.updateTask(taskId, { entryStep: previousEntry });
-            await refreshBoard();
-          }
-        : undefined,
-    );
+    try {
+      const updated = await dihnApi.shrinkEntryStep(taskId);
+      const epoch = engine.beginSync();
+      const current = engine.getConfirmed();
+      if (current) {
+        engine.commitSync(reconcileTask(current, updated), epoch, true);
+      }
+      showToast(
+        'تم تصغير خطوة البداية لخطوة أخف.',
+        previousEntry
+          ? async () => {
+              await engine.runOptimistic({
+                apply: (snap) =>
+                  applyTaskFieldsUpdate(snap, taskId, { entryStep: previousEntry }),
+                request: () =>
+                  dihnApi.updateTask(taskId, { entryStep: previousEntry }),
+                reconcile: (snap, t) => reconcileTask(snap, t),
+                errorMessage: 'تعذر التراجع عن خطوة البداية.',
+              });
+            }
+          : undefined,
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر تصغير خطوة البداية حالياً.',
+        undefined,
+        undefined,
+        'error',
+        () => handleStuck(taskId),
+      );
+    }
   };
 
   const handlePickEasierTask = async () => {
-    const picked = await dihnApi.pickEasierTask();
-    await refreshBoard();
-    if (picked) {
-      showToast(`بدّلنا إلى خطوة أخف: «${picked.title}»`);
-    } else {
-      showToast('لا توجد مهمة أخرى أخف حالياً.');
+    try {
+      const picked = await dihnApi.pickEasierTask();
+      await refreshBoard({ force: true, quiet: true });
+      if (picked) {
+        showToast(`بدّلنا إلى خطوة أخف: «${picked.title}»`);
+      } else {
+        showToast('لا توجد مهمة أخرى أخف حالياً.');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر اختيار مهمة أخف حالياً.',
+        undefined,
+        undefined,
+        'error',
+        () => handlePickEasierTask(),
+      );
     }
   };
 
   const handleDrifted = async (distractionText?: string) => {
-    const res = await dihnApi.drifted(distractionText);
-    await refreshBoard();
-    if (res.parkedCapture) {
-      setActiveTab('vault');
-      const captureId = res.parkedCapture.id;
-      showToast(res.refocusMessage, async () => {
-        await dihnApi.deleteCapture(captureId);
-        await refreshBoard();
-      });
-    } else {
-      showToast(res.refocusMessage);
+    try {
+      const res = await dihnApi.drifted(distractionText);
+      if (res.parkedCapture) {
+        const current = engine.getConfirmed();
+        if (current) {
+          engine.commitSync(
+            applyParkNote(current, res.parkedCapture),
+            engine.beginSync(),
+            true,
+          );
+        }
+        setActiveTab('vault');
+        const captureId = res.parkedCapture.id;
+        showToast(res.refocusMessage, async () => {
+          await engine.runOptimistic({
+            apply: (snap) => applyDeleteNote(snap, captureId),
+            request: () => dihnApi.deleteCapture(captureId),
+            errorMessage: 'تعذر التراجع عن المذكرة.',
+          });
+        });
+      } else {
+        showToast(res.refocusMessage);
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر حفظ التشتت حالياً.',
+        undefined,
+        undefined,
+        'error',
+        () => handleDrifted(distractionText),
+      );
     }
   };
 
+  // AI-generated action: pending feedback, no fabricated wrap-up steps
   const handleOpenClose10 = async (taskId: string) => {
-    await dihnApi.openClose10(taskId);
-    await refreshBoard();
+    try {
+      const updated = await dihnApi.openClose10(taskId);
+      const current = engine.getConfirmed();
+      if (current) {
+        engine.commitSync(reconcileTask(current, updated), engine.beginSync(), true);
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر تجهيز خطوات الإقفال حالياً.',
+        undefined,
+        undefined,
+        'error',
+        () => handleOpenClose10(taskId),
+      );
+    }
   };
 
   const handleToggleMicroStep = async (
@@ -411,8 +637,12 @@ export function CockpitWorkspace() {
     stepId: string,
     isDone: boolean,
   ) => {
-    await dihnApi.toggleMicroStep(taskId, stepId, isDone);
-    await refreshBoard();
+    await engine.runOptimistic({
+      apply: (snap) => applyToggleMicroStep(snap, taskId, stepId, isDone),
+      request: () => dihnApi.toggleMicroStep(taskId, stepId, isDone),
+      reconcile: (snap, step) => reconcileMicroStep(snap, step),
+      errorMessage: 'تعذر تحديث خطوة الإقفال.',
+    });
   };
 
   const handleCompleteTask = async (taskId: string) => {
@@ -429,7 +659,6 @@ export function CockpitWorkspace() {
       );
     const tone = board?.focusProfile.coachingTone ?? CoachingTone.WARM;
 
-    await dihnApi.updateTask(taskId, { bucket: TaskBucket.DONE });
     if (soundscapePlaying) {
       getSoundEngine().stop();
       setSoundscapePlaying(false);
@@ -437,27 +666,48 @@ export function CockpitWorkspace() {
     playWinCelebrationChime();
     setCelebratingWin(true);
     setTimeout(() => setCelebratingWin(false), 700);
-    await refreshBoard();
 
-    showToast(
-      getTaskCompletedMessage(tone, finishedTitle),
-      async () => {
-        await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
-        await refreshBoard();
-      },
-      isLongGoal && linkedGoalId
-        ? {
-            label: '✦ اقترح الخطوة التالية',
-            run: () => handleGoalNextStep(linkedGoalId),
-          }
-        : undefined,
-    );
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyMoveTaskBucket(snap, taskId, TaskBucket.DONE),
+      request: () => dihnApi.updateTask(taskId, { bucket: TaskBucket.DONE }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر إتمام المهمة، تمت إعادتها إلى موضعها.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+
+    if (res.ok) {
+      showToast(
+        getTaskCompletedMessage(tone, finishedTitle),
+        async () => {
+          await engine.runOptimistic({
+            apply: (snap) => applyMoveTaskBucket(snap, taskId, TaskBucket.NOW),
+            request: () => dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW }),
+            reconcile: (snap, t) => reconcileTask(snap, t),
+            errorMessage: 'تعذر التراجع عن الإتمام.',
+            backgroundRefresh: scheduleQuietRefresh,
+          });
+        },
+        isLongGoal && linkedGoalId
+          ? {
+              label: '✦ اقترح الخطوة التالية',
+              run: () => handleGoalNextStep(linkedGoalId),
+            }
+          : undefined,
+      );
+    }
   };
 
   const handleUndoDoneTask = async (task: TaskDto) => {
-    await dihnApi.updateTask(task.id, { bucket: TaskBucket.TODAY });
-    await refreshBoard();
-    showToast(`أعدنا «${task.title}» إلى قائمة اليوم.`);
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyMoveTaskBucket(snap, task.id, TaskBucket.TODAY),
+      request: () => dihnApi.updateTask(task.id, { bucket: TaskBucket.TODAY }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر إعادة المهمة إلى قائمة اليوم.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
+      showToast(`أعدنا «${task.title}» إلى قائمة اليوم.`);
+    }
   };
 
   const handleSavePoint = async (
@@ -465,34 +715,87 @@ export function CockpitWorkspace() {
     recapText: string,
     nextTwoMinStep: string,
   ) => {
-    await dihnApi.createSavePoint({
+    const tempSavePoint = {
+      id: createTempId('sp'),
       taskId: task.id,
+      taskTitle: task.title,
       recapText,
       nextTwoMinStep,
+      createdAt: new Date().toISOString(),
+    };
+    const res = await engine.runOptimistic({
+      apply: (snap) => applySavePoint(snap, tempSavePoint),
+      request: () =>
+        dihnApi.createSavePoint({
+          taskId: task.id,
+          recapText,
+          nextTwoMinStep,
+        }),
+      reconcile: (snap, saved) => applySavePoint(snap, saved),
+      errorMessage: 'تعذر حفظ نقطة العودة.',
     });
-    await refreshBoard();
-    showToast('حُفظت نقطة العودة. يمكنك الإغلاق والعودة في أي وقت.');
+    if (res.ok) {
+      showToast('حُفظت نقطة العودة. يمكنك الإغلاق والعودة في أي وقت.');
+    }
   };
 
-  const parkTaskWithUndo = async (task: TaskDto, message: string) => {
-    const capture = await dihnApi.parkCapture({
-      title: task.title,
-      goalId: task.goalId,
+  const parkTaskWithUndo = async (task: TaskDto, message: string): Promise<boolean> => {
+    const tempNoteId = createTempId('note');
+    const res = await engine.runOptimistic({
+      apply: (snap) => {
+        const withNote = applyParkNote(
+          snap,
+          makeOptimisticNote(snap, tempNoteId, {
+            title: task.title,
+            goalId: task.goalId,
+          }),
+        );
+        return applyMoveTaskBucket(withNote, task.id, TaskBucket.LET_GO);
+      },
+      request: async () => {
+        const capture = await dihnApi.parkCapture({
+          title: task.title,
+          goalId: task.goalId,
+        });
+        const updatedTask = await dihnApi.updateTask(task.id, {
+          bucket: TaskBucket.LET_GO,
+        });
+        return { capture, updatedTask };
+      },
+      reconcile: (snap, { capture }) => {
+        const withNote = reconcileNote(snap, capture, tempNoteId);
+        return applyMoveTaskBucket(withNote, task.id, TaskBucket.LET_GO);
+      },
+      errorMessage: 'تعذر نقل المهمة إلى خزنة الذاكرة.',
+      backgroundRefresh: scheduleQuietRefresh,
     });
-    await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
-    await refreshBoard();
-    showToast(message, async () => {
-      await dihnApi.deleteCapture(capture.id);
-      try {
-        await dihnApi.updateTask(task.id, { bucket: task.bucket });
-      } catch {
-        await dihnApi.updateTask(task.id, { bucket: TaskBucket.LATER });
-      }
-      await refreshBoard();
-    });
+
+    if (res.ok) {
+      const captureId = res.value.capture.id;
+      showToast(message, async () => {
+        try {
+          await dihnApi.deleteCapture(captureId);
+          try {
+            await dihnApi.updateTask(task.id, { bucket: task.bucket });
+          } catch {
+            await dihnApi.updateTask(task.id, { bucket: TaskBucket.LATER });
+          }
+          await refreshBoard({ force: true, quiet: true });
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : 'تعذر التراجع عن النقل.',
+            undefined,
+            undefined,
+            'error',
+          );
+        }
+      });
+    }
+    return res.ok;
   };
 
   const handleMoveToParking = async (task: TaskDto) => {
+    const prevTriage = lastTriage;
     setLastTriage((prev) =>
       prev
         ? {
@@ -501,11 +804,14 @@ export function CockpitWorkspace() {
           }
         : null,
     );
-    await parkTaskWithUndo(task, 'نُقلت إلى خزنة الذاكرة.');
+    const ok = await parkTaskWithUndo(task, 'نُقلت إلى خزنة الذاكرة.');
+    if (!ok) {
+      setLastTriage(prevTriage);
+    }
   };
 
   const handleLinkGoal = async (taskId: string, goalId: string | null) => {
-    await dihnApi.updateTask(taskId, { goalId });
+    const prevTriage = lastTriage;
     setLastTriage((prev) =>
       prev
         ? {
@@ -516,40 +822,82 @@ export function CockpitWorkspace() {
           }
         : null,
     );
-    await refreshBoard();
-    showToast(goalId ? 'تم ربط المهمة بالهدف.' : 'تم فك ربط الهدف.');
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyTaskFieldsUpdate(snap, taskId, { goalId }),
+      request: () => dihnApi.updateTask(taskId, { goalId }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      onRollback: () => setLastTriage(prevTriage),
+      errorMessage: 'تعذر ربط المهمة بالهدف.',
+    });
+    if (res.ok) {
+      showToast(goalId ? 'تم ربط المهمة بالهدف.' : 'تم فك ربط الهدف.');
+    }
   };
 
   const handlePromoteTaskToNow = async (task: TaskDto) => {
-    await dihnApi.updateTask(task.id, { bucket: TaskBucket.NOW });
-    await refreshBoard();
+    await engine.runOptimistic({
+      apply: (snap) => applyMoveTaskBucket(snap, task.id, TaskBucket.NOW),
+      request: () => dihnApi.updateTask(task.id, { bucket: TaskBucket.NOW }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر نقل المهمة إلى بؤرة «الآن».',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
   };
 
   const handlePullCheckpointTask = async (taskId: string) => {
-    await dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW });
-    await refreshBoard();
-    showToast('تم وضع المهمة القريبة في بؤرة «الآن».');
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyMoveTaskBucket(snap, taskId, TaskBucket.NOW),
+      request: () => dihnApi.updateTask(taskId, { bucket: TaskBucket.NOW }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر وضع المهمة في بؤرة «الآن».',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
+      showToast('تم وضع المهمة القريبة في بؤرة «الآن».');
+    }
   };
 
   const handlePullLaterToToday = async (task: TaskDto, swapTaskId?: string) => {
-    await dihnApi.updateTask(task.id, {
-      bucket: TaskBucket.TODAY,
-      swapWithTaskId: swapTaskId,
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyMoveTaskBucket(snap, task.id, TaskBucket.TODAY, swapTaskId),
+      request: () =>
+        dihnApi.updateTask(task.id, {
+          bucket: TaskBucket.TODAY,
+          swapWithTaskId: swapTaskId,
+        }),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر نقل المهمة إلى اليوم.',
+      backgroundRefresh: scheduleQuietRefresh,
     });
-    await refreshBoard();
-    showToast('تم نقل المهمة إلى اليوم.');
+    if (res.ok) {
+      showToast('تم نقل المهمة إلى اليوم.');
+    }
   };
 
   const handlePromoteCapture = async (captureId: string) => {
-    await dihnApi.promoteCapture(captureId);
-    await refreshBoard();
-    showToast('تحولت الفكرة إلى مهمة مع بقاء المذكرة مرتبطة بها.');
+    const res = await engine.runOptimistic({
+      apply: (snap) => snap,
+      request: () => dihnApi.promoteCapture(captureId),
+      reconcile: (snap, createdTask) =>
+        reconcilePromotedCapture(snap, captureId, createdTask),
+      errorMessage: 'تعذر تحويل المذكرة إلى مهمة.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
+      showToast('تحولت الفكرة إلى مهمة مع بقاء المذكرة مرتبطة بها.');
+    }
   };
 
   const handleDeleteCapture = async (captureId: string) => {
-    await dihnApi.deleteCapture(captureId);
-    await refreshBoard();
-    showToast('تمت إزالة المذكرة من خزنة الذاكرة.');
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyDeleteNote(snap, captureId),
+      request: () => dihnApi.deleteCapture(captureId),
+      errorMessage: 'تعذر إزالة المذكرة من خزنة الذاكرة.',
+    });
+    if (res.ok) {
+      showToast('تمت إزالة المذكرة من خزنة الذاكرة.');
+    }
   };
 
   const handleParkNote = async (payload: {
@@ -558,9 +906,17 @@ export function CockpitWorkspace() {
     url?: string | null;
     goalId?: string | null;
   }) => {
-    await dihnApi.parkCapture(payload);
-    await refreshBoard();
-    showToast('حُفظت في خزنة الذاكرة بهدوء.');
+    const tempId = createTempId('note');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyParkNote(snap, makeOptimisticNote(snap, tempId, payload)),
+      request: () => dihnApi.parkCapture(payload),
+      reconcile: (snap, serverNote) => reconcileNote(snap, serverNote, tempId),
+      errorMessage: 'تعذر حفظ المذكرة.',
+    });
+    if (res.ok) {
+      showToast('حُفظت في خزنة الذاكرة بهدوء.');
+    }
   };
 
   const handleUpdateNote = async (
@@ -573,8 +929,12 @@ export function CockpitWorkspace() {
       isPinned?: boolean;
     },
   ) => {
-    await dihnApi.updateMemoryNote(noteId, payload);
-    await refreshBoard();
+    await engine.runOptimistic({
+      apply: (snap) => applyUpdateNote(snap, noteId, payload),
+      request: () => dihnApi.updateMemoryNote(noteId, payload),
+      reconcile: (snap, serverNote) => reconcileNote(snap, serverNote),
+      errorMessage: 'تعذر تحديث المذكرة.',
+    });
   };
 
   const handleSaveNightBrief = async (payload: {
@@ -582,15 +942,31 @@ export function CockpitWorkspace() {
     firstMoveTitle?: string;
     morningEnergy: MorningEnergy;
   }) => {
-    await dihnApi.upsertNightBrief(payload);
-    await refreshBoard();
-    showToast('حُفظت خطة غدٍ وستظهر عند الفجر.');
+    const tempId = createTempId('nb');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyUpsertNightBrief(
+          snap,
+          makeOptimisticNightBrief(snap, tempId, payload),
+        ),
+      request: () => dihnApi.upsertNightBrief(payload),
+      reconcile: (snap, saved) => applyUpsertNightBrief(snap, saved),
+      errorMessage: 'تعذر حفظ خطة غدٍ.',
+    });
+    if (res.ok) {
+      showToast('حُفظت خطة غدٍ وستظهر عند الفجر.');
+    }
   };
 
   const handleClearNightBrief = async () => {
-    await dihnApi.deleteNightBrief();
-    await refreshBoard();
-    showToast('تم إلغاء خطة غدٍ.');
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyClearNightBrief(snap),
+      request: () => dihnApi.deleteNightBrief(),
+      errorMessage: 'تعذر إلغاء خطة غدٍ.',
+    });
+    if (res.ok) {
+      showToast('تم إلغاء خطة غدٍ.');
+    }
   };
 
   const handleCreateGoal = async (
@@ -598,52 +974,80 @@ export function CockpitWorkspace() {
     horizon: GoalHorizon,
     targetAt?: string | null,
   ) => {
-    const created = await dihnApi.createGoal({ title, horizon, targetAt });
-    await refreshBoard();
-    if (created.status === GoalStatus.PAUSED) {
-      showToast('الأهداف النشطة مكتملة — وُضع الهدف الجديد على الرف بهدوء.');
-    } else {
-      showToast('تمت إضافة الهدف.');
+    const tempId = createTempId('goal');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyCreateGoal(
+          snap,
+          makeOptimisticGoal(snap, tempId, { title, horizon, targetAt }),
+        ),
+      request: () => dihnApi.createGoal({ title, horizon, targetAt }),
+      reconcile: (snap, created) => reconcileGoal(snap, created, tempId),
+      errorMessage: 'تعذر إضافة الهدف.',
+    });
+    if (res.ok) {
+      if (res.value.status === GoalStatus.PAUSED) {
+        showToast('الأهداف النشطة مكتملة — وُضع الهدف الجديد على الرف بهدوء.');
+      } else {
+        showToast('تمت إضافة الهدف.');
+      }
     }
   };
 
+  // AI-generated action: pending feedback, no fabricated next step
   const handleGoalNextStep = async (goalId: string) => {
-    await dihnApi.generateGoalNextStep(goalId);
-    await refreshBoard();
-    showToast('أُضيفت الخطوة المقترحة في «لاحقاً».');
+    try {
+      const created = await dihnApi.generateGoalNextStep(goalId);
+      const current = engine.getConfirmed();
+      if (current) {
+        engine.commitSync(reconcileTask(current, created), engine.beginSync(), true);
+      }
+      showToast('أُضيفت الخطوة المقترحة في «لاحقاً».');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر اقتراح الخطوة التالية حالياً.',
+        undefined,
+        undefined,
+        'error',
+        () => handleGoalNextStep(goalId),
+      );
+    }
   };
 
   const handleSwapGoalToSpotlight = async (
     pausedGoalId: string,
     spotlightGoalId?: string,
   ) => {
-    await dihnApi.updateGoal(pausedGoalId, {
-      status: GoalStatus.SPOTLIGHT,
-      swapWithGoalId: spotlightGoalId,
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyUpdateGoal(snap, pausedGoalId, {
+          status: GoalStatus.SPOTLIGHT,
+          swapWithGoalId: spotlightGoalId,
+        }),
+      request: () =>
+        dihnApi.updateGoal(pausedGoalId, {
+          status: GoalStatus.SPOTLIGHT,
+          swapWithGoalId: spotlightGoalId,
+        }),
+      errorMessage: 'تعذر تحديث الأهداف النشطة.',
+      backgroundRefresh: scheduleQuietRefresh,
     });
-    await refreshBoard();
-    showToast('تم تحديث الأهداف النشطة.');
+    if (res.ok) {
+      showToast('تم تحديث الأهداف النشطة.');
+    }
   };
 
   const handleCompleteGoal = async (goalId: string) => {
-    await dihnApi.updateGoal(goalId, { status: GoalStatus.COMPLETED });
-    await refreshBoard();
-    showToast('إنجاز رائع! اكتمل الهدف بنجاح.');
-  };
-
-  const runSafeMutation = async (
-    action: () => Promise<void>,
-    fallbackErrorMessage: string,
-  ) => {
-    try {
-      await action();
-    } catch (err) {
-      await refreshBoard();
-      if (err instanceof Error && err.message.toLowerCase().includes('not found')) {
-        showToast('تم تحديث القائمة لأن هذا العنصر لم يعد موجوداً.');
-        return;
-      }
-      showToast(err instanceof Error ? err.message : fallbackErrorMessage);
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyUpdateGoal(snap, goalId, { status: GoalStatus.COMPLETED }),
+      request: () =>
+        dihnApi.updateGoal(goalId, { status: GoalStatus.COMPLETED }),
+      reconcile: (snap, updated) => reconcileGoal(snap, updated),
+      errorMessage: 'تعذر إتمام الهدف.',
+    });
+    if (res.ok) {
+      showToast('إنجاز رائع! اكتمل الهدف بنجاح.');
     }
   };
 
@@ -658,50 +1062,82 @@ export function CockpitWorkspace() {
       dueAt?: string | null;
     },
   ) => {
-    await runSafeMutation(async () => {
-      await dihnApi.updateTask(taskId, payload);
-      await refreshBoard();
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyTaskFieldsUpdate(snap, taskId, payload),
+      request: () => dihnApi.updateTask(taskId, payload),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر تحديث المهمة.',
+      backgroundRefresh:
+        payload.dueAt !== undefined ? scheduleQuietRefresh : undefined,
+    });
+    if (res.ok) {
       showToast('تم تحديث المهمة.');
-    }, 'تعذر تحديث المهمة.');
+    }
   };
 
   const handleDeleteTask = async (taskId: string) => {
-    await runSafeMutation(async () => {
-      await dihnApi.deleteTask(taskId);
-      await refreshBoard();
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyDeleteTask(snap, taskId),
+      request: () => dihnApi.deleteTask(taskId),
+      errorMessage: 'تعذر حذف المهمة.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
       showToast('تم حذف المهمة بهدوء.');
-    }, 'تعذر حذف المهمة.');
+    }
   };
 
   const handleUpdateGoal = async (
     goalId: string,
     payload: { title: string; horizon: GoalHorizon; targetAt?: string | null },
   ) => {
-    await runSafeMutation(async () => {
-      await dihnApi.updateGoal(goalId, payload);
-      await refreshBoard();
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyUpdateGoal(snap, goalId, payload),
+      request: () => dihnApi.updateGoal(goalId, payload),
+      reconcile: (snap, updated) => reconcileGoal(snap, updated),
+      errorMessage: 'تعذر تحديث الهدف.',
+      backgroundRefresh:
+        payload.targetAt !== undefined ? scheduleQuietRefresh : undefined,
+    });
+    if (res.ok) {
       showToast('تم تحديث الهدف.');
-    }, 'تعذر تحديث الهدف.');
+    }
   };
 
   const handleDeleteGoal = async (goalId: string) => {
-    await runSafeMutation(async () => {
-      await dihnApi.deleteGoal(goalId);
-      await refreshBoard();
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyDeleteGoal(snap, goalId),
+      request: () => dihnApi.deleteGoal(goalId),
+      errorMessage: 'تعذر حذف الهدف.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
       showToast('تم حذف الهدف مع إبقاء مهامه محفوظةً لك.');
-    }, 'تعذر حذف الهدف.');
+    }
   };
 
   const handleSweepAllStale = async (action: StaleSweepAction) => {
-    const res = await dihnApi.sweepStaleTasks(action);
-    await refreshBoard();
-    showToast(`تم ترتيب ${res.affectedCount} مهام سابقة بنظافة.`);
+    const res = await engine.runOptimistic({
+      apply: (snap) => applySweepStaleTasks(snap, action),
+      request: () => dihnApi.sweepStaleTasks(action),
+      errorMessage: 'تعذر ترتيب المهام السابقة.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
+      showToast(`تم ترتيب ${res.value.affectedCount} مهام سابقة بنظافة.`);
+    }
   };
 
   const handleKeepYesterday = async (taskId: string) => {
-    await dihnApi.updateTask(taskId, {});
-    await refreshBoard();
-    showToast('ثبّتنا المهمة لليوم بهدوء.');
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyKeepYesterdayTask(snap, taskId),
+      request: () => dihnApi.updateTask(taskId, {}),
+      reconcile: (snap, serverTask) => reconcileTask(snap, serverTask),
+      errorMessage: 'تعذر تثبيت المهمة لليوم.',
+    });
+    if (res.ok) {
+      showToast('ثبّتنا المهمة لليوم بهدوء.');
+    }
   };
 
   const handleParkYesterday = async (task: TaskDto) => {
@@ -710,12 +1146,23 @@ export function CockpitWorkspace() {
 
   const handleLetGoYesterday = async (task: TaskDto) => {
     const prevBucket = task.bucket;
-    await dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO });
-    await refreshBoard();
-    showToast('تم التخلي عنها بسلام. صفحة نظيفة.', async () => {
-      await dihnApi.updateTask(task.id, { bucket: prevBucket });
-      await refreshBoard();
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyMoveTaskBucket(snap, task.id, TaskBucket.LET_GO),
+      request: () => dihnApi.updateTask(task.id, { bucket: TaskBucket.LET_GO }),
+      errorMessage: 'تعذر التخلي عن المهمة.',
+      backgroundRefresh: scheduleQuietRefresh,
     });
+    if (res.ok) {
+      showToast('تم التخلي عنها بسلام. صفحة نظيفة.', async () => {
+        await engine.runOptimistic({
+          apply: (snap) => applyMoveTaskBucket(snap, task.id, prevBucket),
+          request: () => dihnApi.updateTask(task.id, { bucket: prevBucket }),
+          reconcile: (snap, t) => reconcileTask(snap, t),
+          errorMessage: 'تعذر التراجع عن التخلي.',
+          backgroundRefresh: scheduleQuietRefresh,
+        });
+      });
+    }
   };
 
   const handleStartSession = async (
@@ -723,69 +1170,153 @@ export function CockpitWorkspace() {
     plannedSeconds?: number,
     freeSession = false,
   ) => {
-    await dihnApi.startFocusSession({
-      taskId: !freeSession ? board?.nowTask?.id : undefined,
-      freeSession,
-      mode,
-      plannedSeconds,
-    });
-    if (
+    const tempSessionId = createTempId('session');
+    const shouldAutoPlay = Boolean(
       board?.focusProfile.autoPlayAudioOnFocus &&
-      board.focusProfile.soundscape !== SoundscapeType.OFF
-    ) {
-      const engine = getSoundEngine();
-      engine.start(board.focusProfile.soundscape);
-      setSoundscapePlaying(engine.isPlaying);
+        board.focusProfile.soundscape !== SoundscapeType.OFF,
+    );
+    const soundscapeType = board?.focusProfile.soundscape ?? SoundscapeType.BROWN;
+
+    if (shouldAutoPlay) {
+      const engineAudio = getSoundEngine();
+      engineAudio.start(soundscapeType);
+      setSoundscapePlaying(engineAudio.isPlaying);
     }
-    await refreshBoard();
+
+    await engine.startSessionOptimistic({
+      tempSessionId,
+      apply: (snap) =>
+        applySetActiveSession(
+          snap,
+          makeOptimisticFocusSession(snap, tempSessionId, {
+            taskId: !freeSession ? snap.board.nowTask?.id : undefined,
+            freeSession,
+            mode,
+            plannedSeconds,
+          }),
+        ),
+      request: () =>
+        dihnApi.startFocusSession({
+          taskId: !freeSession ? board?.nowTask?.id : undefined,
+          freeSession,
+          mode,
+          plannedSeconds,
+        }),
+      reconcile: (snap, session) => applySetActiveSession(snap, session),
+      onRollback: () => {
+        if (shouldAutoPlay) {
+          getSoundEngine().stop();
+          setSoundscapePlaying(false);
+        }
+      },
+      errorMessage: 'تعذر بدء جلسة التركيز.',
+    });
   };
 
   const handlePauseSession = async (sessionId: string) => {
-    await dihnApi.pauseFocusSession(sessionId);
-    if (soundscapePlaying) {
+    const wasPlaying = soundscapePlaying;
+    if (wasPlaying) {
       getSoundEngine().stop();
       setSoundscapePlaying(false);
     }
-    await refreshBoard();
+    await engine.runSessionMutation({
+      sessionId,
+      apply: (snap) => applyPauseSession(snap),
+      request: (resolvedId) => dihnApi.pauseFocusSession(resolvedId),
+      reconcile: (snap, session) => applySetActiveSession(snap, session),
+      onRollback: () => {
+        if (
+          wasPlaying &&
+          board?.focusProfile.soundscape &&
+          board.focusProfile.soundscape !== SoundscapeType.OFF
+        ) {
+          const engineAudio = getSoundEngine();
+          engineAudio.start(board.focusProfile.soundscape);
+          setSoundscapePlaying(engineAudio.isPlaying);
+        }
+      },
+      errorMessage: 'تعذر إيقاف الجلسة مؤقتاً.',
+    });
   };
 
   const handleResumeSession = async (sessionId: string) => {
-    await dihnApi.resumeFocusSession(sessionId);
-    if (
+    const shouldAutoPlay = Boolean(
       board?.focusProfile.autoPlayAudioOnFocus &&
-      board.focusProfile.soundscape !== SoundscapeType.OFF
-    ) {
-      const engine = getSoundEngine();
-      engine.start(board.focusProfile.soundscape);
-      setSoundscapePlaying(engine.isPlaying);
+        board.focusProfile.soundscape !== SoundscapeType.OFF,
+    );
+    const soundscapeType = board?.focusProfile.soundscape ?? SoundscapeType.BROWN;
+
+    if (shouldAutoPlay) {
+      const engineAudio = getSoundEngine();
+      engineAudio.start(soundscapeType);
+      setSoundscapePlaying(engineAudio.isPlaying);
     }
-    await refreshBoard();
+    await engine.runSessionMutation({
+      sessionId,
+      apply: (snap) => applyResumeSession(snap),
+      request: (resolvedId) => dihnApi.resumeFocusSession(resolvedId),
+      reconcile: (snap, session) => applySetActiveSession(snap, session),
+      onRollback: () => {
+        if (shouldAutoPlay) {
+          getSoundEngine().stop();
+          setSoundscapePlaying(false);
+        }
+      },
+      errorMessage: 'تعذر استئناف الجلسة.',
+    });
   };
 
   const handleExtendSession = async (
     sessionId: string,
     opts: { addSeconds?: number; switchToOpen?: boolean },
   ) => {
-    await dihnApi.extendFocusSession(sessionId, opts);
-    await refreshBoard();
-    showToast('ممتاز! واصل الزخم — الجلسة مستمرة.');
+    const res = await engine.runSessionMutation({
+      sessionId,
+      apply: (snap) => applyExtendSession(snap, opts),
+      request: (resolvedId) => dihnApi.extendFocusSession(resolvedId, opts),
+      reconcile: (snap, session) => applySetActiveSession(snap, session),
+      errorMessage: 'تعذر تمديد الجلسة.',
+    });
+    if (res.ok) {
+      showToast('ممتاز! واصل الزخم — الجلسة مستمرة.');
+    }
   };
 
   const handleFinishSession = async (
     sessionId: string,
     opts?: { status?: FocusSessionStatus; overrideMinutes?: number },
   ) => {
-    const finished = await dihnApi.finishFocusSession(sessionId, opts);
-    if (soundscapePlaying) {
+    const wasPlaying = soundscapePlaying;
+    if (wasPlaying) {
       getSoundEngine().stop();
       setSoundscapePlaying(false);
     }
-    await refreshBoard();
-    if (finished.actualSeconds >= 60) {
-      const mins = Math.max(1, Math.round(finished.actualSeconds / 60));
-      showToast(`سُجّلت ${mins} دقيقة تركيز في إيقاعك اليوم.`);
-    } else {
-      showToast('تم إغلاق الجلسة (أقل من دقيقة لا يُحسب).');
+    const res = await engine.runSessionMutation({
+      sessionId,
+      apply: (snap) => applyFinishSessionOptimistic(snap),
+      request: (resolvedId) => dihnApi.finishFocusSession(resolvedId, opts),
+      reconcile: (snap, finished) => reconcileFinishedSession(snap, finished),
+      onRollback: () => {
+        if (
+          wasPlaying &&
+          board?.focusProfile.soundscape &&
+          board.focusProfile.soundscape !== SoundscapeType.OFF
+        ) {
+          const engineAudio = getSoundEngine();
+          engineAudio.start(board.focusProfile.soundscape);
+          setSoundscapePlaying(engineAudio.isPlaying);
+        }
+      },
+      errorMessage: 'تعذر إنهاء الجلسة.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
+      if (res.value.actualSeconds >= 60) {
+        const mins = Math.max(1, Math.round(res.value.actualSeconds / 60));
+        showToast(`سُجّلت ${mins} دقيقة تركيز في إيقاعك اليوم.`);
+      } else {
+        showToast('تم إغلاق الجلسة (أقل من دقيقة لا يُحسب).');
+      }
     }
   };
 
@@ -794,9 +1325,29 @@ export function CockpitWorkspace() {
     title: string,
     cadence: RecurrenceCadence,
   ) => {
-    await dihnApi.createRecurringStep(goalId, { title, cadence });
-    await refreshBoard();
-    showToast('أُضيفت الخطوة اليومية وستظهر تلقائياً في مساحتك.');
+    const tempId = createTempId('rec');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyCreateRecurringStep(snap, goalId, {
+          id: tempId,
+          goalId,
+          title,
+          entryStep: 'افتح الخطوة الأولى لمدة دقيقتين فقط',
+          estimatedMinutes: 10,
+          cadence,
+          isActive: true,
+          completedToday: false,
+          createdAt: new Date().toISOString(),
+        }),
+      request: () => dihnApi.createRecurringStep(goalId, { title, cadence }),
+      reconcile: (snap, step) =>
+        reconcileRecurringStep(snap, goalId, step, tempId),
+      errorMessage: 'تعذر إضافة الخطوة اليومية.',
+      backgroundRefresh: scheduleQuietRefresh,
+    });
+    if (res.ok) {
+      showToast('أُضيفت الخطوة اليومية وستظهر تلقائياً في مساحتك.');
+    }
   };
 
   const handleToggleRecurringStep = async (
@@ -804,15 +1355,29 @@ export function CockpitWorkspace() {
     stepId: string,
     isActive: boolean,
   ) => {
-    await dihnApi.updateRecurringStep(goalId, stepId, { isActive });
-    await refreshBoard();
-    showToast(isActive ? 'تم استئناف الخطوة اليومية.' : 'تم إيقاف الخطوة اليومية مؤقتاً.');
+    const res = await engine.runOptimistic({
+      apply: (snap) =>
+        applyUpdateRecurringStep(snap, goalId, stepId, { isActive }),
+      request: () => dihnApi.updateRecurringStep(goalId, stepId, { isActive }),
+      reconcile: (snap, step) => reconcileRecurringStep(snap, goalId, step),
+      errorMessage: 'تعذر تحديث الخطوة اليومية.',
+    });
+    if (res.ok) {
+      showToast(
+        isActive ? 'تم استئناف الخطوة اليومية.' : 'تم إيقاف الخطوة اليومية مؤقتاً.',
+      );
+    }
   };
 
   const handleDeleteRecurringStep = async (goalId: string, stepId: string) => {
-    await dihnApi.deleteRecurringStep(goalId, stepId);
-    await refreshBoard();
-    showToast('تم حذف الخطوة المتكررة.');
+    const res = await engine.runOptimistic({
+      apply: (snap) => applyDeleteRecurringStep(snap, goalId, stepId),
+      request: () => dihnApi.deleteRecurringStep(goalId, stepId),
+      errorMessage: 'تعذر حذف الخطوة المتكررة.',
+    });
+    if (res.ok) {
+      showToast('تم حذف الخطوة المتكررة.');
+    }
   };
 
   const handleSaveAiKey = async (provider: AiProviderName, apiKey: string) => {
@@ -837,28 +1402,130 @@ export function CockpitWorkspace() {
     currentEnergy: EnergyState;
     firstDumpText?: string;
   }) => {
+    const prevTheme = board?.focusProfile.sensoryTheme;
     applyThemeToDocument(payload.sensoryTheme);
-    await dihnApi.updateFocusProfile({
-      coachingTone: payload.coachingTone,
-      sensoryTheme: payload.sensoryTheme,
-      timerStyle: payload.timerStyle,
-      soundscape: payload.soundscape,
-      currentEnergy: payload.currentEnergy,
-      onboardingCompleted: true,
-    });
-    if (payload.firstDumpText) {
-      await dihnApi.submitBrainDump(payload.firstDumpText, BrainDumpSource.TEXT);
+    try {
+      await dihnApi.updateFocusProfile({
+        coachingTone: payload.coachingTone,
+        sensoryTheme: payload.sensoryTheme,
+        timerStyle: payload.timerStyle,
+        soundscape: payload.soundscape,
+        currentEnergy: payload.currentEnergy,
+        onboardingCompleted: true,
+      });
+      if (payload.firstDumpText) {
+        await dihnApi.submitBrainDump(payload.firstDumpText, BrainDumpSource.TEXT);
+      }
+      setOnboardingOverrideOpen(false);
+      await refreshBoard({ force: true, quiet: true });
+      showToast('مساحتك جاهزة على مقاسك الآن!');
+    } catch (err) {
+      if (prevTheme) applyThemeToDocument(prevTheme);
+      showToast(
+        err instanceof Error ? err.message : 'تعذر حفظ تفضيلات البداية.',
+        undefined,
+        undefined,
+        'error',
+      );
     }
-    setOnboardingOverrideOpen(false);
-    await refreshBoard();
-    showToast('مساحتك جاهزة على مقاسك الآن!');
   };
 
   const handleOnboardingSkip = async () => {
-    await dihnApi.updateFocusProfile({ onboardingCompleted: true });
-    setOnboardingOverrideOpen(false);
-    await refreshBoard();
+    try {
+      await dihnApi.updateFocusProfile({ onboardingCompleted: true });
+      setOnboardingOverrideOpen(false);
+      await refreshBoard({ force: true, quiet: true });
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر تخطي المقدمة حالياً.',
+        undefined,
+        undefined,
+        'error',
+      );
+    }
   };
+
+  sessionActionsRef.current = {
+    pause: (id) => handlePauseSession(id),
+    resume: (id) => handleResumeSession(id),
+    finish: (id) => handleFinishSession(id),
+  };
+
+  useEffect(() => {
+    const controller = getNotificationController();
+    const activeSession = focusStats?.activeSession ?? null;
+    const notificationsEnabled = board?.focusProfile.notificationsEnabled ?? false;
+
+    const runSync = (isPeriodic = false) => {
+      void controller.sync(
+        {
+          session: activeSession,
+          soundscapePlaying,
+          notificationsEnabled,
+          onPauseSession: (id) => sessionActionsRef.current.pause(id),
+          onResumeSession: (id) => sessionActionsRef.current.resume(id),
+        },
+        isPeriodic,
+      );
+    };
+
+    runSync(false);
+
+    if (!activeSession || activeSession.status !== FocusSessionStatus.ACTIVE) {
+      return;
+    }
+
+    const intervalId = setInterval(() => {
+      runSync(true);
+    }, 60_000);
+    return () => clearInterval(intervalId);
+  }, [
+    focusStats?.activeSession,
+    soundscapePlaying,
+    board?.focusProfile.notificationsEnabled,
+    getNotificationController,
+  ]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+    const handleSwMessage = (event: MessageEvent) => {
+      const msg = event.data as
+        | { type?: string; action?: string; sessionId?: string }
+        | undefined;
+      if (!msg?.type) return;
+
+      if (msg.type === 'DIHN_FOCUS_NOTIFICATION_CLOSED' && msg.sessionId) {
+        getNotificationController().markDismissed(msg.sessionId);
+        return;
+      }
+
+      if (msg.type === 'DIHN_FOCUS_SW_ACTION' && msg.sessionId) {
+        if (msg.action === 'pause') {
+          void sessionActionsRef.current.pause(msg.sessionId);
+        } else if (msg.action === 'resume') {
+          void sessionActionsRef.current.resume(msg.sessionId);
+        } else if (msg.action === 'finish') {
+          void sessionActionsRef.current.finish(msg.sessionId);
+        }
+        return;
+      }
+
+      if (msg.type === 'DIHN_FOCUS_SW_SYNC_REQUIRED') {
+        if (msg.action === 'finish') {
+          soundscapeRef.current?.stop();
+          setSoundscapePlaying(false);
+        }
+        void refreshBoardRef.current({ force: true, quiet: true });
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [getNotificationController]);
 
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
@@ -1070,6 +1737,9 @@ export function CockpitWorkspace() {
               onCompleteTask={handleCompleteTask}
               onUpdateTask={handleUpdateTask}
               onDeleteTask={handleDeleteTask}
+              onEnableNotifications={() =>
+                handleUpdateProfile({ notificationsEnabled: true })
+              }
             />
           </div>
         ) : (
@@ -1131,6 +1801,9 @@ export function CockpitWorkspace() {
                   onCompleteTask={handleCompleteTask}
                   onUpdateTask={handleUpdateTask}
                   onDeleteTask={handleDeleteTask}
+                  onEnableNotifications={() =>
+                    handleUpdateProfile({ notificationsEnabled: true })
+                  }
                 />
               </div>
 
@@ -1239,46 +1912,85 @@ export function CockpitWorkspace() {
         onClear={handleClearNightBrief}
       />
 
-      {toast ? (
-        <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:start-6 z-50 toast-in surface-panel rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs max-w-md">
-          <span className="text-[var(--text-primary)]">{toast.message}</span>
-          <div className="flex items-center gap-2 shrink-0">
-            {toast.action ? (
-              <button
-                type="button"
-                onClick={async () => {
-                  const run = toast.action?.run;
-                  setToast(null);
-                  if (run) await run();
+      {toasts.length > 0 ? (
+        <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:start-6 z-50 flex flex-col gap-2 max-w-md">
+          {toasts.map((item) => {
+            const isError = item.variant === 'error';
+            return (
+              <div
+                key={item.id}
+                role={isError ? 'alert' : 'status'}
+                className="toast-in surface-panel rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs border"
+                style={{
+                  borderColor: isError
+                    ? 'var(--accent-border)'
+                    : 'var(--border-subtle)',
+                  background: isError ? 'var(--accent-soft)' : undefined,
                 }}
-                className="font-bold hover:underline"
-                style={{ color: 'var(--win-text)' }}
               >
-                {toast.action.label}
-              </button>
-            ) : null}
-            {toast.undo ? (
-              <button
-                type="button"
-                onClick={async () => {
-                  const undoFn = toast.undo;
-                  setToast(null);
-                  if (undoFn) await undoFn();
-                }}
-                className="font-bold hover:underline"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                تراجع
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              إغلاق
-            </button>
-          </div>
+                <span
+                  style={{
+                    color: isError
+                      ? 'var(--accent-text)'
+                      : 'var(--text-primary)',
+                  }}
+                >
+                  {item.message}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {item.retry ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const retryFn = item.retry;
+                        engine.dismissToast(item.id);
+                        if (retryFn) await retryFn();
+                      }}
+                      className="font-bold hover:underline"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      إعادة المحاولة
+                    </button>
+                  ) : null}
+                  {item.action ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const run = item.action?.run;
+                        engine.dismissToast(item.id);
+                        if (run) await run();
+                      }}
+                      className="font-bold hover:underline"
+                      style={{ color: 'var(--win-text)' }}
+                    >
+                      {item.action.label}
+                    </button>
+                  ) : null}
+                  {item.undo ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const undoFn = item.undo;
+                        engine.dismissToast(item.id);
+                        if (undoFn) await undoFn();
+                      }}
+                      className="font-bold hover:underline"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      تراجع
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => engine.dismissToast(item.id)}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : null}
     </main>

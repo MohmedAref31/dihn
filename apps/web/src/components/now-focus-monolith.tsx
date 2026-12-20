@@ -36,7 +36,14 @@ import {
   getSparkCompleteMessage,
 } from '../lib/coaching-copy';
 import { playGentleFocusChime } from '../lib/focus-chime';
-import { downloadDeadlineIcs, sendGentleNotification } from '../lib/nudges';
+import { isMobileOrStandaloneClient } from '../lib/focus-notification-controller';
+import {
+  downloadDeadlineIcs,
+  isBrowserNotificationSupported,
+  requestBrowserNotificationPermission,
+  sendGentleNotification,
+} from '../lib/nudges';
+import { isTempId } from '../lib/optimistic-workspace-engine';
 import { SOUNDSCAPE_LABELS } from '../lib/soundscape-engine';
 import { ItemActionsMenu } from './item-actions-menu';
 import { VisualTimer } from './visual-timer';
@@ -99,6 +106,7 @@ interface Props {
     },
   ) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
+  onEnableNotifications?: () => Promise<void>;
 }
 
 const PRESETS: Array<{
@@ -175,6 +183,7 @@ export function NowFocusMonolith({
   onCompleteTask,
   onUpdateTask,
   onDeleteTask,
+  onEnableNotifications,
 }: Props) {
   const [selectedPresetKey, setSelectedPresetKey] = useState<string>(() =>
     getPresetKeyForEnergyAndMinutes(
@@ -189,6 +198,21 @@ export function NowFocusMonolith({
   const [trimMinutesInput, setTrimMinutesInput] = useState<string>('45');
   const [dismissedHyperfocusSessionId, setDismissedHyperfocusSessionId] =
     useState<string | null>(null);
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState(false);
+  const [showMobileNotifPrompt, setShowMobileNotifPrompt] = useState(false);
+
+  useEffect(() => {
+    if (
+      !activeSession ||
+      notifPromptDismissed ||
+      !isMobileOrStandaloneClient() ||
+      !isBrowserNotificationSupported()
+    ) {
+      setShowMobileNotifPrompt(false);
+      return;
+    }
+    setShowMobileNotifPrompt(Notification.permission === 'default');
+  }, [activeSession, notifPromptDismissed]);
 
   const [close10Open, setClose10Open] = useState(false);
   const [driftedOpen, setDriftedOpen] = useState(false);
@@ -794,6 +818,7 @@ export function NowFocusMonolith({
           </button>
           <ItemActionsMenu
             ariaLabel="خيارات المهمة"
+            disabled={isTempId(nowTask.id)}
             editLabel="تعديل المهمة"
             deleteLabel="حذف المهمة"
             onEdit={() => {
@@ -1221,8 +1246,9 @@ export function NowFocusMonolith({
               </button>
               <button
                 type="button"
+                disabled={isTempId(nowTask.id)}
                 onClick={() => void onCompleteTask(nowTask.id)}
-                className="px-4 py-3.5 rounded-2xl text-xs sm:text-sm font-bold border smooth-t flex items-center gap-1.5"
+                className="px-4 py-3.5 rounded-2xl text-xs sm:text-sm font-bold border smooth-t flex items-center gap-1.5 disabled:opacity-40"
                 style={{
                   background: 'var(--win-soft)',
                   borderColor: 'var(--win-border)',
@@ -1321,8 +1347,9 @@ export function NowFocusMonolith({
 
             <button
               type="button"
+              disabled={isTempId(nowTask.id)}
               onClick={() => void onCompleteTask(nowTask.id)}
-              className="py-3.5 px-4 rounded-2xl text-xs font-bold border smooth-t flex items-center gap-1.5"
+              className="py-3.5 px-4 rounded-2xl text-xs font-bold border smooth-t flex items-center gap-1.5 disabled:opacity-40"
               style={{
                 background: 'var(--win)',
                 borderColor: 'var(--win)',
@@ -1334,6 +1361,40 @@ export function NowFocusMonolith({
             </button>
           </div>
         )}
+
+        {showMobileNotifPrompt && activeSession ? (
+          <div className="rounded-xl surface-input px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-[var(--text-secondary)]">
+              أظهر تقدم الجلسة وأزرار التحكم في مركز إشعارات الجوال؟
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  const granted = await requestBrowserNotificationPermission();
+                  setShowMobileNotifPrompt(false);
+                  if (granted && onEnableNotifications) {
+                    await onEnableNotifications();
+                  }
+                }}
+                className="font-bold hover:underline"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                تفعيل
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifPromptDismissed(true);
+                  setShowMobileNotifPrompt(false);
+                }}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                لاحقاً
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {/* Quiet Rescue Strip */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-xs">

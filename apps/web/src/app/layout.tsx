@@ -23,8 +23,11 @@ export const metadata: Metadata = {
     'عقل ثانٍ هادئ لإدارة التركيز والأهداف والمهام خطوة بخطوة بدون تشتت أو إرهاق ذهني.',
   manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: '/icons/icon-192.png',
   },
 };
 

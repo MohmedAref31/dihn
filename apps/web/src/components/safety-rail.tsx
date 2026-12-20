@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import { isTempId } from '../lib/optimistic-workspace-engine';
 import { ItemActionsMenu } from './item-actions-menu';
 
 export type RailTab = 'plan' | 'vault';
@@ -665,14 +666,16 @@ export function SafetyRail({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
+              disabled={isTempId(note.id)}
               title={note.isPinned ? 'إلغاء التثبيت' : 'تثبيت بالأعلى'}
               onClick={() => void onUpdateNote(note.id, { isPinned: !note.isPinned })}
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
             >
               <Pin className="w-3.5 h-3.5" />
             </button>
             <ItemActionsMenu
               ariaLabel="خيارات المذكرة"
+              disabled={isTempId(note.id)}
               onEdit={() => {
                 if (isEditing) {
                   setEditingNoteId(null);
@@ -693,8 +696,9 @@ export function SafetyRail({
           <div className="flex justify-end">
             <button
               type="button"
+              disabled={isTempId(note.id)}
               onClick={() => void onPromoteCapture(note.id)}
-              className="text-[11px] px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="text-[11px] px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
             >
               حوّل لمهمة (تبقى المذكرة محفوظة)
             </button>
@@ -856,13 +860,15 @@ export function SafetyRail({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          disabled={isTempId(task.id)}
                           onClick={() => void onPromoteTaskToNow(task)}
-                          className="text-[11px] px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
+                          className="text-[11px] px-2.5 py-1 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t disabled:opacity-40"
                         >
                           الآن
                         </button>
                         <ItemActionsMenu
                           ariaLabel="خيارات المهمة"
+                          disabled={isTempId(task.id)}
                           onEdit={() => startEditingTask(task)}
                           onDelete={() => {
                             setEditingTaskId(null);
@@ -1042,13 +1048,15 @@ export function SafetyRail({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          disabled={isTempId(g.id)}
                           onClick={() => void onCompleteGoal(g.id)}
-                          className="text-[11px] px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--win-text)]"
+                          className="text-[11px] px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--win-text)] disabled:opacity-40"
                         >
                           اكتمل ✓
                         </button>
                         <ItemActionsMenu
                           ariaLabel="خيارات الهدف"
+                          disabled={isTempId(g.id)}
                           onEdit={() => startEditingGoal(g)}
                           onDelete={() => {
                             setEditingGoalId(null);
@@ -1065,9 +1073,9 @@ export function SafetyRail({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        disabled={busyGoalId === g.id}
+                        disabled={busyGoalId === g.id || isTempId(g.id)}
                         onClick={() => void handleGoalNext(g)}
-                        className="text-[11px] px-2.5 py-1 rounded-lg font-medium flex items-center gap-1"
+                        className="text-[11px] px-2.5 py-1 rounded-lg font-medium flex items-center gap-1 disabled:opacity-40"
                         style={{
                           background: 'var(--accent-soft)',
                           color: 'var(--accent-text)',
@@ -1080,6 +1088,7 @@ export function SafetyRail({
                       </button>
                       <button
                         type="button"
+                        disabled={isTempId(g.id)}
                         onClick={() => {
                           if (openRecurringGoalId === g.id) {
                             setOpenRecurringGoalId(null);
@@ -1130,7 +1139,7 @@ export function SafetyRail({
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                disabled={busyRecurringId === step.id}
+                                disabled={busyRecurringId === step.id || isTempId(step.id)}
                                 onClick={async () => {
                                   setBusyRecurringId(step.id);
                                   try {
@@ -1139,14 +1148,14 @@ export function SafetyRail({
                                     setBusyRecurringId(null);
                                   }
                                 }}
-                                className="text-[10px] px-2 py-0.5 rounded surface-card text-[var(--text-secondary)]"
+                                className="text-[10px] px-2 py-0.5 rounded surface-card text-[var(--text-secondary)] disabled:opacity-40"
                               >
                                 {step.isActive ? 'إيقاف' : 'استئناف'}
                               </button>
                               <button
                                 type="button"
                                 aria-label="حذف الخطوة اليومية"
-                                disabled={busyRecurringId === step.id}
+                                disabled={busyRecurringId === step.id || isTempId(step.id)}
                                 onClick={async () => {
                                   setBusyRecurringId(step.id);
                                   try {
@@ -1241,6 +1250,7 @@ export function SafetyRail({
                         )}
                         <ItemActionsMenu
                           ariaLabel="خيارات الهدف"
+                          disabled={isTempId(pg.id)}
                           onEdit={() => startEditingGoal(pg)}
                           onDelete={() => {
                             setEditingGoalId(null);
@@ -1336,20 +1346,22 @@ export function SafetyRail({
                           {board.focusCapCount < board.focusCapMax ? (
                             <button
                               type="button"
+                              disabled={isTempId(task.id)}
                               onClick={() => void onPullLaterToToday(task)}
-                              className="text-[11px] px-2.5 py-1 rounded-lg surface-input text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              className="text-[11px] px-2.5 py-1 rounded-lg surface-input text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
                             >
                               اسحب لليوم
                             </button>
                           ) : (
                             <button
                               type="button"
+                              disabled={isTempId(task.id)}
                               onClick={() =>
                                 setSwapTargetForTask((prev) =>
                                   prev === task.id ? null : task.id,
                                 )
                               }
-                              className="text-[11px] px-2.5 py-1 rounded-lg surface-input"
+                              className="text-[11px] px-2.5 py-1 rounded-lg surface-input disabled:opacity-40"
                               style={{ color: 'var(--accent-text)' }}
                             >
                               بدّل
@@ -1357,6 +1369,7 @@ export function SafetyRail({
                           )}
                           <ItemActionsMenu
                             ariaLabel="خيارات المهمة"
+                            disabled={isTempId(task.id)}
                             onEdit={() => startEditingTask(task)}
                             onDelete={() => {
                               setEditingTaskId(null);

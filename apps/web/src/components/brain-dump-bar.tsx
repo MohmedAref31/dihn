@@ -13,6 +13,7 @@ import {
   formatRecordSeconds,
   useVoiceCapture,
 } from '../hooks/use-voice-capture';
+import { isTempId } from '../lib/optimistic-workspace-engine';
 
 export type CaptureMode = 'ai_dump' | 'quick_task' | 'memory_note';
 
@@ -247,10 +248,12 @@ export function BrainDumpBar({
 
           {lastTriage.createdTasks.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {lastTriage.createdTasks.map((t) => (
+              {lastTriage.createdTasks.map((t) => {
+                const pendingTemp = isTempId(t.id);
+                return (
                 <div
                   key={t.id}
-                  className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-xl surface-input"
+                  className={`flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-xl surface-input ${pendingTemp ? 'opacity-80' : ''}`}
                 >
                   <span className="text-[var(--text-primary)] truncate max-w-[180px]">
                     {t.title}
@@ -265,8 +268,9 @@ export function BrainDumpBar({
                   {t.bucket === TaskBucket.LATER ? (
                     <button
                       type="button"
+                      disabled={pendingTemp}
                       onClick={() => onQuickMoveTask(t, TaskBucket.TODAY)}
-                      className="text-[10px] hover:underline"
+                      className="text-[10px] hover:underline disabled:opacity-40"
                       style={{ color: 'var(--accent-text)' }}
                     >
                       لليوم
@@ -274,27 +278,30 @@ export function BrainDumpBar({
                   ) : (
                     <button
                       type="button"
+                      disabled={pendingTemp}
                       onClick={() => onQuickMoveTask(t, TaskBucket.LATER)}
-                      className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
                     >
                       لاحقاً
                     </button>
                   )}
                   <button
                     type="button"
+                    disabled={pendingTemp}
                     onClick={() => onMoveToParking(t)}
-                    className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40"
                   >
                     للذاكرة
                   </button>
                   {goals.length > 0 ? (
                     <select
                       aria-label="ربط بهدف"
+                      disabled={pendingTemp}
                       value={t.goalId ?? ''}
                       onChange={(e) =>
                         void onLinkGoal(t.id, e.target.value ? e.target.value : null)
                       }
-                      className="surface-input rounded-md px-1.5 py-0.5 text-[10px] outline-none"
+                      className="surface-input rounded-md px-1.5 py-0.5 text-[10px] outline-none disabled:opacity-40"
                     >
                       <option value="">بدون هدف</option>
                       {goals.map((g) => (
@@ -305,7 +312,8 @@ export function BrainDumpBar({
                     </select>
                   ) : null}
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : null}
         </div>

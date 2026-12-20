@@ -9,6 +9,7 @@ interface Props {
   editLabel?: string;
   deleteLabel?: string;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export function ItemActionsMenu({
@@ -17,6 +18,7 @@ export function ItemActionsMenu({
   editLabel = 'تعديل',
   deleteLabel = 'حذف',
   ariaLabel = 'خيارات إضافية',
+  disabled = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -51,12 +53,16 @@ export function ItemActionsMenu({
     <div ref={containerRef} className="relative shrink-0">
       <button
         type="button"
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
         title={ariaLabel}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`p-1.5 rounded-lg smooth-t ${
+        onClick={() => {
+          if (disabled) return;
+          setOpen((prev) => !prev);
+        }}
+        className={`p-1.5 rounded-lg smooth-t disabled:opacity-40 disabled:cursor-not-allowed ${
           open
             ? 'surface-card text-[var(--text-primary)]'
             : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)]'
