@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ذِهن — الدليل التعريفي وطريقة الاستخدام</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #121012;
+        --surface: #1b1619;
+        --surface-2: #241d21;
+        --border: rgba(244, 239, 241, 0.1);
+        --text: #faf6f8;
+        --muted: #b8aeb3;
+        --dim: #8a7f84;
+        --crimson: #e12d48;
+        --crimson-soft: rgba(225, 45, 72, 0.16);
+        --crimson-text: #fda4af;
+        --teal: #5eead4;
+        --teal-soft: rgba(52, 168, 118, 0.14);
+        --amber: #f4c97a;
+        --amber-soft: rgba(224, 159, 62, 0.14);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background:
+          radial-gradient(980px 460px at 85% -8%, rgba(225, 45, 72, 0.14), transparent 62%),
+          radial-gradient(700px 380px at 12% 108%, rgba(94, 234, 212, 0.08), transparent 60%),
+          var(--bg);
+        color: var(--text);
+        font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+        overflow-x: hidden;
+      }
+
+      .font-ruqaa {
+        font-family: 'Aref Ruqaa', 'Cairo', serif;
+      }
+
+      /* Top progress bar */
+      .progress-track {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.06);
+        z-index: 40;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 10%;
+        background: linear-gradient(90deg, var(--teal), var(--crimson));
+        transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      /* Top bar */
+      .topbar {
+        position: fixed;
+        top: 12px;
+        left: 16px;
+        right: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        z-index: 30;
+        pointer-events: none;
+      }
+
+      .topbar-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: auto;
+      }
+
+      .pill-btn {
+        border: 1px solid var(--border);
+        background: rgba(27, 22, 25, 0.85);
+        backdrop-filter: blur(8px);
+        color: var(--text);
+        border-radius: 12px;
+        padding: 7px 12px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+      }
+
+      .pill-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.22);
+      }
+
+      .slide-counter {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--muted);
+        background: rgba(27, 22, 25, 0.85);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 7px 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Deck stage */
+      .deck {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 68px 16px 84px;
+      }
+
+      .slide {
+        display: none;
+        width: 100%;
+        max-width: 980px;
+        background: linear-gradient(165deg, #1f1a1e 0%, #161215 100%);
+        border: 1px solid var(--border);
+        border-radius: 28px;
+        padding: 36px 40px;
+        box-shadow:
+          0 32px 70px -30px rgba(0, 0, 0, 0.85),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        animation: slideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .slide.active {
+        display: block;
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Typography & badges */
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: var(--crimson-soft);
+        color: var(--crimson-text);
+        border: 1px solid rgba(225, 45, 72, 0.3);
+        margin-bottom: 14px;
+      }
+
+      .eyebrow.teal {
+        background: var(--teal-soft);
+        color: var(--teal);
+        border-color: rgba(94, 234, 212, 0.3);
+      }
+
+      .eyebrow.amber {
+        background: var(--amber-soft);
+        color: var(--amber);
+        border-color: rgba(244, 201, 122, 0.3);
+      }
+
+      h1.hero-title {
+        font-size: clamp(44px, 7vw, 72px);
+        margin: 0 0 10px;
+        line-height: 1.25;
+      }
+
+      h2.slide-title {
+        font-size: clamp(24px, 3.6vw, 34px);
+        font-weight: 800;
+        margin: 0 0 8px;
+        line-height: 1.35;
+      }
+
+      p.lead {
+        font-size: clamp(15px, 2vw, 18px);
+        color: var(--muted);
+        line-height: 1.7;
+        margin: 0 0 24px;
+        max-width: 68ch;
+      }
+
+      /* Grids & cards */
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 18px;
+        padding: 18px 20px;
+      }
+
+      .card.accent-crimson {
+        border-color: rgba(225, 45, 72, 0.35);
+        background: rgba(225, 45, 72, 0.08);
+      }
+
+      .card.accent-teal {
+        border-color: rgba(94, 234, 212, 0.3);
+        background: rgba(52, 168, 118, 0.08);
+      }
+
+      .card.accent-amber {
+        border-color: rgba(244, 201, 122, 0.3);
+        background: rgba(224, 159, 62, 0.08);
+      }
+
+      .card-title {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0 0 6px;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .card-body {
+        font-size: 13.5px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+      }
+
+      .step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: var(--crimson);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .step-num.teal {
+        background: #238c67;
+      }
+
+      .demo-box {
+        background: #121012;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 16px 18px;
+      }
+
+      .demo-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--crimson-text);
+        margin-bottom: 6px;
+      }
+
+      .chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .chip {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: var(--text);
+      }
+
+      .chip.crimson {
+        background: var(--crimson-soft);
+        border-color: rgba(225, 45, 72, 0.4);
+        color: var(--crimson-text);
+      }
+
+      .chip.teal {
+        background: var(--teal-soft);
+        border-color: rgba(94, 234, 212, 0.35);
+        color: var(--teal);
+      }
+
+      .callout {
+        margin-top: 18px;
+        padding: 13px 16px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.03);
+        border-right: 3px solid var(--crimson);
+        font-size: 13.5px;
+        color: var(--text);
+        line-height: 1.65;
+      }
+
+      .callout.teal {
+        border-right-color: var(--teal);
+      }
+
+      code.kbd {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: var(--text);
+      }
+
+      /* Bottom navigation */
+      .bottom-nav {
+        position: fixed;
+        bottom: 14px;
+        left: 16px;
+        right: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        z-index: 30;
+      }
+
+      .nav-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgba(27, 22, 25, 0.9);
+        backdrop-filter: blur(10px);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 6px 10px;
+      }
+
+      .nav-btn {
+        border: 0;
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 150ms ease, opacity 150ms ease;
+      }
+
+      .nav-btn.primary {
+        background: var(--crimson);
+        color: #fff;
+      }
+
+      .nav-btn:hover:not(:disabled) {
+        filter: brightness(1.1);
+      }
+
+      .nav-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      .dots {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 4px;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        border: 0;
+        padding: 0;
+        background: rgba(255, 255, 255, 0.22);
+        cursor: pointer;
+        transition: width 180ms ease, background 180ms ease;
+      }
+
+      .dot.active {
+        width: 22px;
+        background: var(--crimson);
+      }
+
+      @media (max-width: 720px) {
+        .slide {
+          padding: 22px 18px;
+          border-radius: 22px;
+        }
+        .grid-2,
+        .grid-3,
+        .grid-4 {
+          grid-template-columns: 1fr;
+        }
+        .dots {
+          display: none;
+        }
+      }
+
+      @media print {
+        @page {
+          size: landscape;
+          margin: 12mm;
+        }
+        body {
+          background: #121012 !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .progress-track,
+        .topbar,
+        .bottom-nav {
+          display: none !important;
+        }
+        .deck {
+          display: block;
+          padding: 0;
+        }
+        .slide {
+          display: block !important;
+          page-break-after: always;
+          break-after: page;
+          margin: 0 auto 18px;
+          box-shadow: none;
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <header class="topbar">
+      <div class="topbar-group">
+        <span class="font-ruqaa" style="font-size: 22px; font-weight: 700">ذِهن</span>
+        <span class="slide-counter" id="slideCounter">١ / ١٠</span>
+      </div>
+      <div class="topbar-group">
+        <button class="pill-btn" type="button" id="fullscreenBtn" title="ملء الشاشة (F)">
+          ملء الشاشة
+        </button>
+        <button class="pill-btn" type="button" id="printBtn" title="تصدير كملف PDF">
+          طباعة / PDF
+        </button>
+      </div>
+    </header>
+
+    <main class="deck" id="deck">
+      <!-- Slide 1: Cover -->
+      <section class="slide active" data-title="الغلاف">
+        <span class="eyebrow">مساعدك التنفيذي الخارجي • Arabic-First ADHD System</span>
+        <h1 class="hero-title font-ruqaa">ذِهن</h1>
+        <p class="lead">
+          عقل ثانٍ هادئ صُمِّم خصيصاً لعقول <strong>ADHD</strong>: يحوّل زحمة الأفكار في رأسك
+          إلى مهمة واحدة واضحة الآن، ويكسر جمود البداية، ويساعدك على إقفال آخر ١٠٪ بدون أي ذنب.
+        </p>
+
+        <div class="grid-3">
+          <div class="card accent-crimson">
+            <h3 class="card-title">١. تفريغ فوري</h3>
+            <p class="card-body">اكتب أو سجّل صوتك عشوائياً، وذِهن يرتب الفوضى نيابةً عنك.</p>
+          </div>
+          <div class="card accent-teal">
+            <h3 class="card-title">٢. دقيقتان للبداية</h3>
+            <p class="card-body">كل مهمة تبدأ بخطوة فعلية صغيرة (٢–٥ دقائق) لكسر الشلل.</p>
+          </div>
+          <div class="card accent-amber">
+            <h3 class="card-title">٣. نظام بلا ذنب</h3>
+            <p class="card-body">لا عدادات سلاسل مرهقة ولا إنذارات حمراء — استئناف هادئ دائماً.</p>
+          </div>
+        </div>
+
+        <div class="callout teal">
+          تصفّح الشرائح بالأسهم (<code class="kbd">←</code> للتالي، <code class="kbd">→</code> للسابق)
+          أو السحب على الهاتف.
+        </div>
+      </section>
+
+      <!-- Slide 2: Why Dihn -->
+      <section class="slide" data-title="لماذا ذِهن؟">
+        <span class="eyebrow">المشكلة الحقيقية</span>
+        <h2 class="slide-title">المشكلة ليست في قلة المعرفة… بل في الفجوة التنفيذية</h2>
+        <p class="lead">
+          أدوات المهام التقليدية تفشل مع ADHD لأنها تفترض أن لديك طاقة دائمة للفرز، والبدء، والتذكّر.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3 class="card-title">١. ازدحام القوائم (Working-Memory Overload)</h3>
+            <p class="card-body">
+              رؤية ٢٠ مهمة معلّقة معاً تشلّ الدماغ قبل أن يبدأ بأي واحدة منها.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">٢. جمود البداية (Task-Initiation Paralysis)</h3>
+            <p class="card-body">
+              المهمة الكبيرة تبدو كجبل حتى لو كنت تعرف بالضبط ما يجب فعله.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">٣. التشتّت وضياع السياق</h3>
+            <p class="card-body">
+              فكرة عابرة أو تبويب مفتوح يقطع تركيزك، فتنسى أين كنت عند الرجوع.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">٤. لعنة الـ ٩٠٪ وذنب السلاسل</h3>
+            <p class="card-body">
+              إنجاز معظم المهمة ثم ترك آخر ١٠٪، أو كسر "Streak" واحد فينهار الأسبوع كله.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 3: Four Calm Rules -->
+      <section class="slide" data-title="القواعد الأربع">
+        <span class="eyebrow teal">فلسفة ذِهن</span>
+        <h2 class="slide-title">أربع قواعد تحمي تركيزك وطاقتك النفسية</h2>
+        <p class="lead">
+          كل زر في ذِهن مصمم ليحمل عنك العبء الذهني بدلاً من مطالبتك بانضباط إضافي.
+        </p>
+
+        <div class="grid-2">
+          <div class="card accent-crimson">
+            <h3 class="card-title">سقف اليوم = ٣ مهام فقط (Focus Cap)</h3>
+            <p class="card-body">
+              مهمة واحدة في <strong>«الآن فقط»</strong> + مهمتان كحد أقصى في
+              <strong>«قائمة اليوم»</strong>. أي فائض يُحفظ تلقائياً في «لاحقاً» بلا ضغط.
+            </p>
+          </div>
+          <div class="card accent-teal">
+            <h3 class="card-title">اليوم المنطقي يبدأ ٤:٠٠ صباحاً</h3>
+            <p class="card-body">
+              العمل بعد منتصف الليل لا يُحسب كفشل أو فوات ليومك. يومك يتجدد بهدوء عند الفجر.
+            </p>
+          </div>
+          <div class="card accent-amber">
+            <h3 class="card-title">مراجعة بلا ذنب (Zero-Shame)</h3>
+            <p class="card-body">
+              المهام المتبقية من أمس تسألك بلطف: <em>أبقِها لليوم</em>، أو <em>اركنها</em>،
+              أو <em>اتركها</em>. والخطوات اليومية الفائتة تُطوى بصمت.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">حساب خاص + مفتاح AI مشفّر لك</h3>
+            <p class="card-body">
+              مساحتك معزولة بالكامل بحسابك، ويمكنك إضافة مفاتيحك المجانية (Gemini / Groq / OpenRouter)
+              تُحفظ مشفّرة بـ AES-256-GCM.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 4: Brain Dump -->
+      <section class="slide" data-title="تفريغ الذهن">
+        <span class="eyebrow">الخطوة ١ في الاستخدام</span>
+        <h2 class="slide-title">فرّغ ذهنك أولاً… واترك الترتيب على ذِهن</h2>
+        <p class="lead">
+          لا تحاول التصنيف وأنت متعب. افتح الشريط العلوي (<code class="kbd">Ctrl+K</code> أو <code class="kbd">/</code>)
+          واكتب أو اضغط زر <strong>«صوت»</strong> وتكلّم بعفوية.
+        </p>
+
+        <div class="demo-box">
+          <div class="demo-label">مثال على تفريغ عشوائي</div>
+          <div style="font-size: 15px; line-height: 1.7">
+            «لازم أبعت التقرير قبل بكرة، وعندي فكرة مشروع جانبي، وعاوز أكمّل قراءة كتاب البرمجة ٣٠ دقيقة يومياً»
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-top: 16px">
+          <div class="card">
+            <h3 class="card-title"><span class="step-num">١</span> مهام تنفيذية + خطوة بداية</h3>
+            <p class="card-body">يستخرج المهمة ويولّد لها أول حركة دقيقتين (مثلاً: افتح مسودة التقرير).</p>
+          </div>
+          <div class="card">
+            <h3 class="card-title"><span class="step-num">٢</span> أهداف واضحة</h3>
+            <p class="card-body">يميز المشاريع الممتدة أو قصيرة الأجل ويربطها بلوحة الأهداف (حد ٣ نشطة).</p>
+          </div>
+          <div class="card">
+            <h3 class="card-title"><span class="step-num">٣</span> موقف الأفكار</h3>
+            <p class="card-body">يركن الأفكار غير العاجلة جانباً حتى لا تزاحم يومك، مع إمكانية التعديل بضغطة.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 5: Now Task & Tunnel Focus -->
+      <section class="slide" data-title="الآن فقط ووضع النفق">
+        <span class="eyebrow">الخطوة ٢ في الاستخدام</span>
+        <h2 class="slide-title">مهمة «الآن فقط» + وضع النفق (Tunnel Focus)</h2>
+        <p class="lead">
+          بدل التحديق في عشر بطاقات، يمنحك ذِهن مسرحاً رئيسياً لمهمة واحدة فقط مع عدّاد هادئ.
+        </p>
+
+        <div class="grid-2">
+          <div class="card accent-crimson">
+            <h3 class="card-title">شرارة دقيقتين (Ignition Spark)</h3>
+            <p class="card-body">
+              الإعداد الافتراضي ليس ٤٥ دقيقة مخيفة — بل <strong>دقيقتان فقط</strong>. وبعد انتهائها
+              يقترح عليك بهدوء: <em>واصل +١٥ د</em>، <em>وضع مفتوح</em>، أو <em>استراحة ٥ د</em>.
+            </p>
+            <div class="chip-row">
+              <span class="chip crimson">٢ د شرارة</span>
+              <span class="chip">١٥ د</span>
+              <span class="chip">٢٥ د</span>
+              <span class="chip">٤٥ د</span>
+              <span class="chip">مفتوح</span>
+            </div>
+          </div>
+
+          <div class="card accent-teal">
+            <h3 class="card-title">وضع النفق (Tunnel Focus)</h3>
+            <p class="card-body">
+              اضغط زر <strong>«وضع النفق»</strong> أعلى بطاقة المهمة لإخفاء الرأس وشريط التفريغ
+              والقائمة الجانبية بالكامل. لا يبقى أمامك سوى:
+            </p>
+            <div class="chip-row">
+              <span class="chip teal">المهمة الحالية</span>
+              <span class="chip teal">خطوة الدقيقتين</span>
+              <span class="chip teal">المؤقت</span>
+              <span class="chip teal">نقطة عودة وركن تشتّت</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout">
+          للخروج من وضع النفق في أي لحظة: اضغط <code class="kbd">Esc</code> أو زر <strong>«خروج من النفق»</strong>.
+        </div>
+      </section>
+
+      <!-- Slide 6: Friction Check -->
+      <section class="slide" data-title="فحص التعثّر">
+        <span class="eyebrow amber">عند التوقف أو التشتّت</span>
+        <h2 class="slide-title">زر «عالق؟» (Friction Check) بدون جلد ذات</h2>
+        <p class="lead">
+          عندما ترفض نفسك البدء، المشكلة غالباً إحدى ثلاث. اضغط <strong>«عالق؟»</strong> واختر ما تشعر به الآن:
+        </p>
+
+        <div class="grid-3">
+          <div class="card accent-crimson">
+            <h3 class="card-title">١. كبير عليّ / مش عارف أبدأ</h3>
+            <p class="card-body">
+              يصغّر ذِهن «خطوة البداية» فوراً إلى خطوة أصغر وأسهل، مع زر تشغيل مباشر لشرارة الدقيقتين.
+            </p>
+          </div>
+          <div class="card accent-amber">
+            <h3 class="card-title">٢. مشتّت / رغبة هروب</h3>
+            <p class="card-body">
+              تسمية الرغبة تكسر التلقائية: يبدأ عدّاد تنفّس هادئ <strong>١٠ ثوانٍ</strong> ثم يخيّرك بين
+              <strong>اركن التشتيت</strong> أو <strong>٢ د شرارة</strong>.
+            </p>
+          </div>
+          <div class="card accent-teal">
+            <h3 class="card-title">٣. طاقتي منخفضة</h3>
+            <p class="card-body">
+              توقّف باحترام لطاقتك: يفتح مباشرة نموذج <strong>نقطة العودة</strong> لتغلق الملف وتكمل لاحقاً بسهولة.
+            </p>
+          </div>
+        </div>
+
+        <div class="callout teal">
+          وإذا شرد ذهنك فجأة: زر <strong>«تشتّت»</strong> يحفظ الفكرة التي خطفت انتباهك في موقف الأفكار ويرجعك فوراً.
+        </div>
+      </section>
+
+      <!-- Slide 7: Close 10% & Save Point -->
+      <section class="slide" data-title="إقفال آخر ١٠٪">
+        <span class="eyebrow">إنهاء المهمة وحفظ السياق</span>
+        <h2 class="slide-title">إقفال آخر ١٠٪ + نقطة العودة (Save Point)</h2>
+        <p class="lead">
+          أصعب لحظتين في ADHD هما التوقف في المنتصف وإغلاق المهمة عند ٩٠٪. هاتان الأداتان تحلّانهما:
+        </p>
+
+        <div class="grid-2">
+          <div class="card accent-crimson">
+            <h3 class="card-title">إقفال آخر ١٠٪ (Close 10%)</h3>
+            <p class="card-body">
+              عندما تشارف المهمة على الانتهاء وتتكاسل عن اللمسة الأخيرة، افتح <strong>«إقفال آخر ١٠٪ ▾»</strong>
+              لتظهر ٣ مربعات مراجعة سريعة تنقلك بسلاسة إلى زر <strong>«إنهاء المهمة الآن»</strong>.
+            </p>
+          </div>
+          <div class="card accent-teal">
+            <h3 class="card-title">نقطة العودة (Save Point)</h3>
+            <p class="card-body">
+              قبل إغلاق اللابتوب أو تبديل المهمة، سجّل في سطر واحد: <strong>«أين توقفت؟»</strong>
+              + <strong>«أول خطوة دقيقتين عند العودة»</strong> — لتعود بعد ساعات أو أيام في ٥ ثوانٍ.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 8: Goals, Recurring Steps & PWA Share -->
+      <section class="slide" data-title="الأهداف وموقف الأفكار">
+        <span class="eyebrow teal">الاستمرارية بدون احتراق</span>
+        <h2 class="slide-title">الأهداف النشطة + الخطوات اليومية + مشاركة الهاتف</h2>
+        <p class="lead">
+          الشريط الجانبي يجمع كل ما تحتاجه بهدوء في تبويبات بسيطة دون تشويش مهمتك الحالية:
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3 class="card-title">الأهداف النشطة (بحد أقصى ٣)</h3>
+            <p class="card-body">
+              أنشئ أهدافاً ممتدة أو قصيرة الأجل (مع تنبيه <strong>متابعة ٤٨ ساعة</strong> قبل المواعيد).
+              ويمكنك إضافة <strong>خطوات متكررة يومياً أو أيام العمل</strong> تظهر في يومك وتختفي الفائتة منها بلا ذنب.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">موقف الأفكار ومشاركة الهاتف (PWA)</h3>
+            <p class="card-body">
+              ثبّت ذِهن كتطبيق على هاتفك؛ وعندما تقرأ مقالاً أو فيديو يشتّتك، اضغط <strong>Share → ذِهن</strong>
+              ليُحفظ الرابط بعنوانه تلقائياً في <strong>«موقف الأفكار»</strong> وتكمل يومك.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 9: Night Brief & Focus Rhythm -->
+      <section class="slide" data-title="إغلاق المساء والإيقاع">
+        <span class="eyebrow amber">بداية الغد وإيقاعك الحقيقي</span>
+        <h2 class="slide-title">إغلاق المساء (Night Brief) وإيقاع التركيز</h2>
+        <p class="lead">
+          تخلّص من حيرة الصباح: دقيقة واحدة قبل النوم تجعل غدك يبدأ تلقائياً بدون قرارات صعبة.
+        </p>
+
+        <div class="grid-2">
+          <div class="card accent-teal">
+            <h3 class="card-title">إغلاق المساء (زر القمر 🌙)</h3>
+            <p class="card-body">
+              اختر مهمة موجودة — أو اكتب أو <strong>سجّل صوتياً</strong> أول خطوة لغدٍ — وحدّد طاقة
+              الصباح المتوقعة (<strong>ثقيل / متوسط / عالي</strong>). لا تتغير مهمتك الليلة؛ بل تتجهّز
+              تلقائياً عند ٤:٠٠ ص. وإذا اخترت <em>ثقيل</em>، يرحّب بك ذِهن بـ <strong>٢ د شرارة</strong>.
+            </p>
+          </div>
+          <div class="card accent-crimson">
+            <h3 class="card-title">إيقاع التركيز (Focus Rhythm)</h3>
+            <p class="card-body">
+              بدلاً من سلاسل أيام مُحبطة، يعرض تبويب <strong>«التركيز»</strong> دقائق تركيزك الفعلية في
+              آخر ٧ أيام، مع توزيعها حسب الأهداف و<strong>ساعات الذروة</strong> الأنسب لتركيزك.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 10: Quick Start in 60s -->
+      <section class="slide" data-title="ابدأ في ٦٠ ثانية">
+        <span class="eyebrow">دليل البداية السريعة</span>
+        <h2 class="slide-title">كيف تبدأ استخدام ذِهن في ٦٠ ثانية؟</h2>
+        <p class="lead">أربع خطوات صغيرة تكفي لتجربة الفرق من اليوم الأول:</p>
+
+        <div class="grid-4">
+          <div class="card">
+            <h3 class="card-title"><span class="step-num">١</span> أنشئ حسابك من /register</h3>
+            <p class="card-body">مساحتك الخاصة تُنشأ تلقائياً في ثانية واحدة ومحمية بكلمة مرورك.</p>
+          </div>
+          <div class="card">
+            <h3 class="card-title"><span class="step-num">٢</span> أضف مفتاح AI مجاني (اختياري)</h3>
+            <p class="card-body">
+              من زر <strong>⚙ مفاتيح AI</strong> أضف مفتاح Gemini أو Groq المجاني لفرز عربي أذكى وتفريغ الصوت.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title"><span class="step-num teal">٣</span> اكتب أو سجّل أول تفريغ</h3>
+            <p class="card-body">أفرغ كل ما في ذهنك في الشريط العلوي ودع ذِهن يضع أهم مهمة في «الآن فقط».</p>
+          </div>
+          <div class="card accent-crimson">
+            <h3 class="card-title"><span class="step-num teal">٤</span> اضغط «ابدأ الدقيقتين الآن»</h3>
+            <p class="card-body">لا تنتظر الحماس — دقيقتان في وضع النفق تكفيان لكسر جمود أي مهمة.</p>
+          </div>
+        </div>
+
+        <div class="callout teal">
+          نصيحة إضافية: ثبّت ذِهن على شاشة هاتفك من متصفح Chrome/Safari («إضافة إلى الشاشة الرئيسية»)
+          لتصله روابطك وأفكارك بضغطة مشاركة واحدة.
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="التنقل بين الشرائح">
+      <div class="nav-bar">
+        <button class="nav-btn" type="button" id="prevBtn">→ السابق</button>
+        <div class="dots" id="dots"></div>
+        <button class="nav-btn primary" type="button" id="nextBtn">التالي ←</button>
+      </div>
+    </nav>
+
+    <script>
+      (function () {
+        const slides = Array.from(document.querySelectorAll('.slide'));
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const counter = document.getElementById('slideCounter');
+        const progressFill = document.getElementById('progressFill');
+        const dotsWrap = document.getElementById('dots');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const printBtn = document.getElementById('printBtn');
+
+        let current = 0;
+        const toArabicNum = (n) =>
+          String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+
+        slides.forEach((slide, index) => {
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'dot';
+          dot.title = slide.dataset.title || `شريحة ${index + 1}`;
+          dot.setAttribute('aria-label', dot.title);
+          dot.addEventListener('click', () => goTo(index));
+          dotsWrap.appendChild(dot);
+        });
+
+        const dots = Array.from(dotsWrap.querySelectorAll('.dot'));
+
+        function render() {
+          slides.forEach((s, i) => s.classList.toggle('active', i === current));
+          dots.forEach((d, i) => d.classList.toggle('active', i === current));
+          counter.textContent = `${toArabicNum(current + 1)} / ${toArabicNum(slides.length)}`;
+          progressFill.style.width = `${((current + 1) / slides.length) * 100}%`;
+          prevBtn.disabled = current === 0;
+          nextBtn.disabled = current === slides.length - 1;
+        }
+
+        function goTo(index) {
+          current = Math.max(0, Math.min(slides.length - 1, index));
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        prevBtn.addEventListener('click', () => goTo(current - 1));
+        nextBtn.addEventListener('click', () => goTo(current + 1));
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowLeft' || e.key === ' ') {
+            e.preventDefault();
+            goTo(current + 1);
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            goTo(current - 1);
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            goTo(0);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            goTo(slides.length - 1);
+          } else if (e.key.toLowerCase() === 'f') {
+            toggleFullscreen();
+          }
+        });
+
+        let touchStartX = null;
+        document.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.changedTouches.length === 1) {
+              touchStartX = e.changedTouches[0].clientX;
+            }
+          },
+          { passive: true },
+        );
+        document.addEventListener(
+          'touchend',
+          (e) => {
+            if (touchStartX === null || e.changedTouches.length !== 1) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            touchStartX = null;
+            if (Math.abs(dx) < 55) return;
+            if (dx > 0) {
+              goTo(current + 1);
+            } else {
+              goTo(current - 1);
+            }
+          },
+          { passive: true },
+        );
+
+        function toggleFullscreen() {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen?.().catch(() => undefined);
+          } else {
+            document.exitFullscreen?.().catch(() => undefined);
+          }
+        }
+
+        fullscreenBtn.addEventListener('click', toggleFullscreen);
+        printBtn.addEventListener('click', () => window.print());
+
+        render();
+      })();
+    </script>
+  </body>
+</html>
