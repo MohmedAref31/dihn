@@ -48,7 +48,7 @@ export function PulseDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pulse-drawer-title"
-        className="w-full max-w-md h-full surface-panel p-5 sm:p-6 space-y-5 overflow-y-auto shadow-2xl"
+        className="drawer-in w-full max-w-md h-full surface-panel p-5 sm:p-6 space-y-5 overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -83,8 +83,8 @@ export function PulseDrawer({
             <Moon className="w-4 h-4" />
             <span>
               {hasPendingNightBrief
-                ? 'تعديل خطة غدٍ (جاهزة للفجر)'
-                : 'إغلاق المساء — جهّز خطوة غدٍ'}
+                ? 'تعديل خطة غدٍ'
+                : 'إغلاق المساء: جهّز خطوة غدٍ'}
             </span>
           </span>
           <span className="text-xs opacity-80">فتح ↗</span>

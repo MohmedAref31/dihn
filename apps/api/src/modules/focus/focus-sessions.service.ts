@@ -36,10 +36,10 @@ import {
 } from './focus-session.helper';
 
 const HOUR_WINDOWS = [
-  { key: 'early', labelAr: 'الصباح الباكر (٤ – ٩ ص)', match: (h: number) => h >= 4 && h < 9 },
-  { key: 'morning', labelAr: 'فترة الضحى (٩ ص – ١ ظ)', match: (h: number) => h >= 9 && h < 13 },
-  { key: 'afternoon', labelAr: 'بعد الظهر (١ – ٦ م)', match: (h: number) => h >= 13 && h < 18 },
-  { key: 'evening', labelAr: 'المساء والليل (٦ م – ٤ ص)', match: (h: number) => h >= 18 || h < 4 },
+  { key: 'early', labelAr: 'الصباح الباكر (٤ إلى ٩ ص)', match: (h: number) => h >= 4 && h < 9 },
+  { key: 'morning', labelAr: 'فترة الضحى (٩ ص إلى ١ ظ)', match: (h: number) => h >= 9 && h < 13 },
+  { key: 'afternoon', labelAr: 'بعد الظهر (١ إلى ٦ م)', match: (h: number) => h >= 13 && h < 18 },
+  { key: 'evening', labelAr: 'المساء والليل (٦ م إلى ٤ ص)', match: (h: number) => h >= 18 || h < 4 },
 ];
 
 @Injectable()

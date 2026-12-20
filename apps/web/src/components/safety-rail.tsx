@@ -201,8 +201,8 @@ export function SafetyRail({
 
   const workweekDaysLabel =
     board.focusProfile.workweekPreset === WorkweekPreset.MON_FRI
-      ? 'الإثنين–الجمعة'
-      : 'الأحد–الخميس';
+      ? 'الإثنين إلى الجمعة'
+      : 'الأحد إلى الخميس';
 
   const visibleLater = useMemo(() => {
     if (!laterLowEnergyOnly) return board.later;
@@ -836,7 +836,7 @@ export function SafetyRail({
 
             {board.todayQueue.length === 0 ? (
               <div className="py-4 px-3 text-center text-xs text-[var(--text-muted)]">
-                قائمة الانتظار هادئة — اسحب مهمة من «لاحقاً» أو فرّغ فكرة جديدة.
+                القائمة فارغة. اسحب مهمة من «لاحقاً» أو أضف جديدة.
               </div>
             ) : (
               <div className="divide-y divide-[var(--border-subtle)]">
@@ -874,7 +874,7 @@ export function SafetyRail({
                           type="button"
                           disabled={isTempId(task.id)}
                           onClick={() => void onPromoteTaskToNow(task)}
-                          className="min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg surface-input hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t disabled:opacity-40"
+                          className="pressable min-h-[36px] text-xs px-2.5 py-1.5 rounded-lg surface-input hover:border-[var(--accent-border)] hover:-translate-y-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t disabled:opacity-40"
                         >
                           الآن
                         </button>
@@ -919,7 +919,7 @@ export function SafetyRail({
               </button>
 
               {winsOpen ? (
-                <div className="divide-y divide-[var(--border-subtle)]">
+                <div className="panel-in divide-y divide-[var(--border-subtle)]">
                   {board.doneToday.slice(0, 6).map((win) => (
                     <div
                       key={win.id}
@@ -961,7 +961,7 @@ export function SafetyRail({
             {goalFormOpen ? (
               <form
                 onSubmit={handleCreateGoalSubmit}
-                className="p-3 rounded-2xl surface-card space-y-2"
+                className="panel-in p-3 rounded-2xl surface-card space-y-2"
               >
                 <div className="flex items-center gap-1.5">
                   <input
@@ -1346,13 +1346,13 @@ export function SafetyRail({
 
             {laterOpen ? (
               visibleLater.length === 0 ? (
-                <div className="py-3 text-center text-xs text-[var(--text-muted)]">
+                <div className="panel-in py-3 text-center text-xs text-[var(--text-muted)]">
                   {laterLowEnergyOnly
                     ? 'لا توجد مهام خفيفة في «لاحقاً».'
-                    : 'قائمة لاحقاً فارغة — أي مهام إضافية من التفريغ الذكي تُحفظ هنا بهدوء.'}
+                    : 'قائمة لاحقاً فارغة. المهام الإضافية تُحفظ هنا.'}
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-subtle)]">
+                <div className="panel-in divide-y divide-[var(--border-subtle)]">
                   {visibleLater.map((task) => (
                     <div
                       key={task.id}
@@ -1480,7 +1480,7 @@ export function SafetyRail({
                   setNoteBusy(false);
                 }
               }}
-              className="p-3 rounded-2xl surface-card space-y-2"
+              className="panel-in p-3 rounded-2xl surface-card space-y-2"
             >
               <input
                 type="text"
@@ -1604,7 +1604,7 @@ export function SafetyRail({
             )
           ) : filteredNotes.length === 0 ? (
             <div className="py-6 text-center text-xs text-[var(--text-muted)]">
-              خزنة الذاكرة فارغة — أي فكرة أو مذكرة أو رابط يُحفظ هنا بدون مجلدات.
+              خزنة الذاكرة فارغة. الأفكار والروابط تُحفظ هنا مباشرة.
             </div>
           ) : (
             <div className="space-y-2">{filteredNotes.map(renderNoteCard)}</div>

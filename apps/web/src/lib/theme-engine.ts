@@ -11,19 +11,19 @@ export const THEME_OPTIONS: Array<{
   {
     value: SensoryTheme.OBSIDIAN,
     label: 'ليلي دافئ',
-    subtitle: 'داكن هادئ بلمسة قرمزية مريحة للعين',
+    subtitle: 'داكن دافئ بلمسة قرمزية',
     swatches: ['#121012', '#1E191D', '#E12D48'],
   },
   {
     value: SensoryTheme.SAGE,
     label: 'غابة هادئة',
-    subtitle: 'أخضر داكن عميق يهدّئ التشتّت البصري',
+    subtitle: 'أخضر داكن مريح للعين',
     swatches: ['#0D1512', '#15211D', '#2EB685'],
   },
   {
     value: SensoryTheme.DAYLIGHT,
     label: 'ورق هادئ',
-    subtitle: 'خلفية ورقية دافئة بدون بياض ساطع مؤذٍ',
+    subtitle: 'ورقي دافئ بدون سطوع حاد',
     swatches: ['#F6F2EA', '#FFFDF9', '#1E7E68'],
   },
 ];

@@ -340,7 +340,7 @@ async function syncFocusBadge(): Promise<void> {
         await playBackgroundChime();
         notify(
           `dihn-timer-${active.id}`,
-          'ذِهن — انتهى مؤقت التركيز',
+          'ذِهن: انتهى مؤقت التركيز',
           active.taskTitle
             ? `أحسنت! أتممت شوطاً في: ${active.taskTitle}`
             : 'انتهت جلسة التركيز بهدوء.',
@@ -430,7 +430,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!cfg.accessToken) {
     notify(
       'dihn-login-needed',
-      'ذِهن — سجّل الدخول أولاً',
+      'ذِهن: سجّل الدخول أولاً',
       'افتح نافذة ذِهن من شريط المتصفح لتسجيل الدخول.',
     );
     return;
@@ -471,7 +471,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   } catch (err) {
     notify(
       'dihn-action-error',
-      'ذِهن — تعذر الحفظ',
+      'ذِهن: تعذر الحفظ',
       err instanceof Error ? err.message : 'تحقق من اتصال خادم ذِهن.',
     );
   }

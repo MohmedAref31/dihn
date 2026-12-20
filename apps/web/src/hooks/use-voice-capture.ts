@@ -148,7 +148,7 @@ export function useVoiceCapture({
         }
 
         if (blob.size < 400) {
-          setVoiceError('التسجيل قصير جداً — اضغط وتحدّث ثم اضغط إيقاف.');
+          setVoiceError('التسجيل قصير جداً. اضغط وتحدّث ثم أوقف التسجيل.');
           return;
         }
 
@@ -163,7 +163,7 @@ export function useVoiceCapture({
           setVoiceError(
             err instanceof Error
               ? err.message
-              : 'تعذر تحويل الصوت لنص — يمكنك الكتابة مباشرة.',
+              : 'تعذر تحويل الصوت لنص. يمكنك الكتابة مباشرة.',
           );
         } finally {
           setTranscribing(false);
@@ -179,7 +179,7 @@ export function useVoiceCapture({
       const name = err instanceof Error ? err.name : '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         setVoiceError(
-          'صلاحية الميكروفون مرفوضة — افتح إذن الميكروفون من شريط المتصفح وجرّب مجدداً.',
+          'صلاحية الميكروفون مرفوضة. فعّلها من إعدادات المتصفح وجرّب مجدداً.',
         );
       } else if (name === 'NotFoundError') {
         setVoiceError('لم يُعثر على ميكروفون متصل بالجهاز.');

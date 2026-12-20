@@ -212,7 +212,7 @@ export class DeterministicProvider {
     }
     if (tone === CoachingTone.DIRECT) {
       return {
-        refocusMessage: `ركنا التشتّت جانباً — لنعد مباشرة إلى دقيقتين في: ${shortTitle}`,
+        refocusMessage: `حُفظ التشتّت جانباً. لنعد لدقيقتين في: ${shortTitle}`,
       };
     }
     if (tone === CoachingTone.CALM) {

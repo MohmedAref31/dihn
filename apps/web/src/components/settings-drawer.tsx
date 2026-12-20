@@ -126,7 +126,7 @@ export function SettingsDrawer({
     }
     const granted = await requestBrowserNotificationPermission();
     if (!granted) {
-      setErrorMsg('تعذر تفعيل إشعارات المتصفح — تأكد من سماح المتصفح بالإشعارات.');
+      setErrorMsg('تعذر تفعيل الإشعارات. تأكد من السماح بها في المتصفح.');
       return;
     }
     await onUpdateProfile({ notificationsEnabled: true });
@@ -189,7 +189,7 @@ export function SettingsDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-drawer-title"
-        className="w-full max-w-lg h-full surface-panel p-5 sm:p-6 space-y-5 overflow-y-auto shadow-2xl"
+        className="drawer-in w-full max-w-lg h-full surface-panel p-5 sm:p-6 space-y-5 overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -454,7 +454,7 @@ export function SettingsDrawer({
               </div>
               <div className="space-y-1">
                 <label htmlFor="settings-today-cap" className="block text-[var(--text-secondary)] font-semibold">
-                  حد مهام اليوم (٢–٤)
+                  حد مهام اليوم (٢ إلى ٤)
                 </label>
                 <select
                   id="settings-today-cap"
@@ -471,7 +471,7 @@ export function SettingsDrawer({
               </div>
               <div className="space-y-1">
                 <label htmlFor="settings-goals-cap" className="block text-[var(--text-secondary)] font-semibold">
-                  حد الأهداف النشطة (٢–٤)
+                  حد الأهداف النشطة (٢ إلى ٤)
                 </label>
                 <select
                   id="settings-goals-cap"
@@ -500,8 +500,8 @@ export function SettingsDrawer({
                   }
                   className="w-full surface-input rounded-xl px-3 py-2"
                 >
-                  <option value={WorkweekPreset.SUN_THU}>الأحد – الخميس</option>
-                  <option value={WorkweekPreset.MON_FRI}>الإثنين – الجمعة</option>
+                  <option value={WorkweekPreset.SUN_THU}>الأحد إلى الخميس</option>
+                  <option value={WorkweekPreset.MON_FRI}>الإثنين إلى الجمعة</option>
                 </select>
               </div>
               <div className="space-y-1">

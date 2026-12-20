@@ -38,12 +38,12 @@ const TONE_CHOICES: Array<{
   {
     value: CoachingTone.WARM,
     title: 'رفيق دافئ',
-    sample: '«خطوة دقيقتين فقط تكفي الآن — أنا معك بلا أي ضغط أو لوم.»',
+    sample: '«خطوة دقيقتين تكفي للبداية.»',
   },
   {
     value: CoachingTone.DIRECT,
     title: 'محفّز مباشر',
-    sample: '«حركة واحدة واضحة الآن، دقيقتان وتدخل في الزخم فوراً!»',
+    sample: '«حركة واحدة واضحة الآن، دقيقتان وتبدأ.»',
   },
   {
     value: CoachingTone.CALM,
@@ -326,7 +326,7 @@ export function OnboardingFlow({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
-                <span>صوت الخلفية المهدّئ (يعمل بدون إنترنت — اضغط للمعاينة):</span>
+                <span>صوت الخلفية (يعمل بدون إنترنت، اضغط للمعاينة):</span>
                 {previewPlaying ? (
                   <button
                     type="button"

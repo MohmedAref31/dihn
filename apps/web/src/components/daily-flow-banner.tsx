@@ -91,7 +91,7 @@ export function DailyFlowBanner({
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--win-text)' }}>
                 <Sun className="w-3.5 h-3.5" />
-                <span>بداية اليوم — بلا أي ذنب</span>
+                <span>بداية اليوم</span>
               </div>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                 {getReEntryMessage(coachingTone, daysSinceLastActivity, staleTasks.length)}
@@ -203,7 +203,7 @@ export function DailyFlowBanner({
                   onClick={() => setConfirmLetGoAll((v) => !v)}
                   className="min-h-[34px] px-3 py-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-soft)] smooth-t"
                 >
-                  صفحة نظيفة (تخلَّ عنها)
+                  تخلّي عن الكل
                 </button>
               </div>
 

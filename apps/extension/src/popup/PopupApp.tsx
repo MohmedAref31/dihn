@@ -241,7 +241,7 @@ export function PopupApp() {
         setConfig((prev) => (prev ? { ...prev, accessToken: '' } : prev));
         setBoard(null);
         setStats(null);
-        setErrorMsg('انتهت جلستك — سجّل الدخول للمتابعة.');
+        setErrorMsg('انتهت جلستك. سجّل الدخول للمتابعة.');
       } else {
         setErrorMsg(
           err instanceof Error ? err.message : 'تعذر الاتصال بخادم ذِهن.',
@@ -1384,7 +1384,7 @@ export function PopupApp() {
             <div className="ext-muted" style={{ fontSize: 12, textAlign: 'center', padding: 12 }}>
               {vaultQuery.trim()
                 ? 'لا توجد مذكرات مطابقة.'
-                : 'خزنة الذاكرة فارغة — احفظ أي تبويب أو فكرة بضغطة واحدة.'}
+                : 'خزنة الذاكرة فارغة. احفظ أي تبويب أو فكرة بضغطة واحدة.'}
             </div>
           ) : (
             displayedNotes.map((note) => (

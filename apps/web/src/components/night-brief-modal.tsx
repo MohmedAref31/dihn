@@ -164,14 +164,14 @@ export function NightBriefModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="night-brief-title"
-        className="w-full max-w-lg rounded-3xl surface-panel p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+        className="modal-in w-full max-w-lg rounded-3xl surface-panel p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <h2 id="night-brief-title" className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
               <Moon className="w-4 h-4" style={{ color: 'var(--win-text)' }} />
-              <span>إغلاق المساء — تهيئة غدٍ بهدوء</span>
+              <span>إغلاق المساء</span>
             </h2>
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
               اختر أول حركة لليوم الجديد (تُفعَّل تلقائياً بعد الفجر بدون إزعاج لمهمتك الآن).

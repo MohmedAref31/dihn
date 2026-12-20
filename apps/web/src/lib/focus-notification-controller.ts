@@ -145,7 +145,7 @@ export function buildFocusNotificationContent(
   } else if (isTimed && session.plannedSeconds !== null) {
     const remainingSec = Math.max(0, session.plannedSeconds - elapsedSec);
     if (remainingSec === 0) {
-      body = 'انتهى الوقت المخطط — افتح ذِهن لإغلاق الجلسة أو متابعة الزخم';
+      body = 'انتهى الوقت المخطط. افتح ذِهن لإغلاق الجلسة أو المتابعة.';
     } else {
       const remainingMins = Math.max(1, Math.ceil(remainingSec / 60));
       const endLabel = formatArabicClock(nowMs + remainingSec * 1000);
@@ -325,7 +325,7 @@ export class FocusNotificationController {
     }
 
     const title = session.taskTitle?.trim() || 'جلسة تركيز حرة';
-    const artist = session.goalTitle?.trim() || 'ذِهن — جلسة تركيز';
+    const artist = session.goalTitle?.trim() || 'ذِهن · جلسة تركيز';
 
     try {
       ms.metadata = this.createMetadata({

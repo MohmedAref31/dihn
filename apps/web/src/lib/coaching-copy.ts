@@ -16,15 +16,15 @@ export function getGreeting(
   switch (tone) {
     case CoachingTone.DIRECT:
       return displayName
-        ? `${timeSalutation} ${displayName} — لنختَر حركة واحدة ونبدأ.`
-        : `${timeSalutation} — حركة واحدة فقط الآن.`;
+        ? `${timeSalutation} ${displayName}. حركة واحدة ونبدأ.`
+        : `${timeSalutation}. حركة واحدة الآن.`;
     case CoachingTone.CALM:
       return displayName ? `أهلاً ${displayName}` : 'مساحتك جاهزة';
     case CoachingTone.WARM:
     default:
       return displayName
-        ? `${timeSalutation} ${displayName} — خذها خطوة صغيرة بلا أي ضغط.`
-        : `${timeSalutation} — خطوة صغيرة واحدة تكفي الآن.`;
+        ? `${timeSalutation} ${displayName}. نبدأ بخطوة صغيرة.`
+        : `${timeSalutation}. خطوة صغيرة تكفي.`;
   }
 }
 
@@ -34,29 +34,29 @@ export function getEnergyGuidance(
 ): string {
   if (energy === EnergyState.HEAVY) {
     if (tone === CoachingTone.DIRECT) {
-      return 'بطارية منخفضة: شرارة دقيقتين فقط أو بدّل لمهمة خفيفة.';
+      return 'بطارية منخفضة. ابدأ بدقيقتين أو بدّل لمهمة أخف.';
     }
     if (tone === CoachingTone.CALM) {
-      return 'وضع الطاقة المنخفضة — مقترح البدء بدقيقتين.';
+      return 'طاقة منخفضة. يُفضّل البدء بدقيقتين.';
     }
-    return 'اليوم طاقتك خفيفة وهذا طبيعي تماماً — دقيقتان فقط تكفي لكسر الجمود.';
+    return 'طاقتك خفيفة اليوم. دقيقتان تكفيان للبداية.';
   }
   if (energy === EnergyState.FLOW) {
     if (tone === CoachingTone.DIRECT) {
-      return 'طاقة انطلاق! التقط المهمة الآن وادخل في تدفّق ٢٥ دقيقة.';
+      return 'طاقتك عالية. ابدأ جلسة ٢٥ دقيقة الآن.';
     }
     if (tone === CoachingTone.CALM) {
-      return 'طاقة عالية — جاهز لجلسة ٢٥–٤٥ دقيقة.';
+      return 'طاقة عالية. مناسب لجلسة ٢٥ إلى ٤٥ دقيقة.';
     }
-    return 'نشاطك جميل الآن — استثمر هذه الدفعة في مهمتك الأساسية بهدوء.';
+    return 'نشاطك جيد الآن. وقت مناسب لمهمتك الأساسية.';
   }
   if (tone === CoachingTone.DIRECT) {
-    return 'إيقاع متوازن — خطوة البداية أمامك، اضغط وابدأ.';
+    return 'إيقاعك متوازن. ابدأ بأول خطوة.';
   }
   if (tone === CoachingTone.CALM) {
-    return 'إيقاع متوازن — خطوة واحدة في كل مرة.';
+    return 'إيقاع متوازن. خطوة واحدة في كل مرة.';
   }
-  return 'إيقاع هادئ ومتوازن — خطوة صغيرة الآن تفتح الطريق للباقي.';
+  return 'إيقاعك متوازن. خطوة صغيرة تفتح لك الباقي.';
 }
 
 export function getTaskCompletedMessage(
@@ -68,24 +68,24 @@ export function getTaskCompletedMessage(
     loggedMinutes && loggedMinutes > 0 ? ` (${loggedMinutes} د تركيز)` : '';
   switch (tone) {
     case CoachingTone.DIRECT:
-      return `تم! أغلقت "${taskTitle}"${minsBit}. رائع، التالي بهدوء.`;
+      return `أُغلقت "${taskTitle}"${minsBit}. ننتقل للتالية.`;
     case CoachingTone.CALM:
-      return `أُنجزت "${taskTitle}"${minsBit}.`;
+      return `اكتملت "${taskTitle}"${minsBit}.`;
     case CoachingTone.WARM:
     default:
-      return `أحسنت! أتممت "${taskTitle}"${minsBit} — خطوة تُحسب لك اليوم.`;
+      return `تم إنجاز "${taskTitle}"${minsBit}.`;
   }
 }
 
 export function getSparkCompleteMessage(tone: CoachingTone): string {
   switch (tone) {
     case CoachingTone.DIRECT:
-      return '★ كسرت الحاجز! واصل الزخم أو خذ استراحة قصيرة:';
+      return 'انتهت الدقيقتان. واصل أو خذ استراحة قصيرة:';
     case CoachingTone.CALM:
-      return 'انتهت الدقيقتان — اختر خطوتك التالية:';
+      return 'انتهت الدقيقتان. اختر خطوتك التالية:';
     case CoachingTone.WARM:
     default:
-      return '★ رائع! كسرت جمود البداية — اختر خطوتك بهدوء:';
+      return 'بدأت بالفعل! اختر خطوتك التالية:';
   }
 }
 
@@ -95,12 +95,12 @@ export function getHyperfocusCheckMessage(
 ): string {
   switch (tone) {
     case CoachingTone.DIRECT:
-      return `مرّت ${minutes} دقيقة تركيز متواصل! اشرب ماء أو مدّد جسمك دقيقتين ثم قرّر.`;
+      return `مرّت ${minutes} دقيقة متواصلة. اشرب ماء أو تمدّد دقيقتين.`;
     case CoachingTone.CALM:
-      return `تنبيه لطيف: ${minutes} دقيقة متواصلة — هل تود التوقف للماء أو المتابعة؟`;
+      return `${minutes} دقيقة متواصلة. تود استراحة قصيرة أم المتابعة؟`;
     case CoachingTone.WARM:
     default:
-      return `تعمل بتركيز جميل منذ ${minutes} دقيقة — تفقّد جسمك: رشفة ماء، نفس، أو استراحة قصيرة بلا أي ذنب.`;
+      return `مضت ${minutes} دقيقة تركيز. خذ رشفة ماء أو استراحة قصيرة إذا احتجت.`;
   }
 }
 
@@ -111,21 +111,21 @@ export function getReEntryMessage(
 ): string {
   if (daysAway >= 2) {
     if (tone === CoachingTone.DIRECT) {
-      return `عدت بعد ${daysAway} أيام — لا مشكلة أبداً! نظّف القديم بضغطة واحدة وابدأ من الآن.`;
+      return `مرّت ${daysAway} أيام. صفّ القديم بضغطة وابدأ من الآن.`;
     }
     if (tone === CoachingTone.CALM) {
-      return `آخر نشاط منذ ${daysAway} أيام. يمكنك مسح المعلّق والبدء من جديد.`;
+      return `آخر نشاط منذ ${daysAway} أيام. يمكنك تصفية المعلّق والبدء من جديد.`;
     }
-    return `سعيد بعودتك بعد ${daysAway} أيام — لا توجد أي سلاسل مكسورة ولا ذنب هنا. لنرتّب اليوم بخفة.`;
+    return `أهلاً بعودتك بعد ${daysAway} أيام. صفّ القديم وابدأ من اليوم.`;
   }
   if (staleCount > 0) {
     return tone === CoachingTone.CALM
-      ? `${staleCount} مهام من يوم سابق بانتظار قرار سريع.`
-      : `تبقّت ${staleCount} مهام من الأمس — قرّر لها بضغطة واحدة بدون أي لوم.`;
+      ? `${staleCount} مهام سابقة بانتظار قرار سريع.`
+      : `${staleCount} مهام من الأمس. قرّر مصيرها بضغطة واحدة.`;
   }
   return tone === CoachingTone.DIRECT
-    ? 'كيف طاقتك الآن لنضبط لك أنسب بداية؟'
-    : 'كيف طاقتك الآن؟ سأكيّف لك البداية والمؤقت على مقاسك.';
+    ? 'كيف طاقتك الآن؟'
+    : 'كيف طاقتك الآن لنضبط البداية والمؤقت؟';
 }
 
 export function getEveningWindDownCopy(
@@ -136,27 +136,27 @@ export function getEveningWindDownCopy(
   const summary =
     winsCount > 0 || focusMinutes > 0
       ? `أنجزت اليوم ${winsCount} مهام وركّزت ${focusMinutes} دقيقة.`
-      : 'يكفي أنك حاولت اليوم وحافظت على مساحتك.';
+      : 'تقدّمك اليوم محفوظ.';
 
   switch (tone) {
     case CoachingTone.DIRECT:
-      return `${summary} ثبّت أول حركة لغدٍ في ١٥ ثانية وأغلق يومك مرتاحاً.`;
+      return `${summary} حدّد أول خطوة لغدٍ في ١٥ ثانية.`;
     case CoachingTone.CALM:
-      return `${summary} جهّز أول خطوة لغدٍ اختيارياً.`;
+      return `${summary} يمكنك تجهيز أول خطوة لغدٍ.`;
     case CoachingTone.WARM:
     default:
-      return `${summary} أحسنت! جهّز أول خطوة سهلة لغدٍ حتى يستقبلك الصباح بلا حيرة.`;
+      return `${summary} جهّز أول خطوة لغدٍ لتبدأ صباحك بوضوح.`;
   }
 }
 
 export function getEmptyNowCopy(tone: CoachingTone): string {
   switch (tone) {
     case CoachingTone.DIRECT:
-      return 'المسرح فارغ — أضف مهمة سريعة أو فرّغ فكرة وابدأ فوراً.';
+      return 'لا توجد مهمة نشطة. أضف مهمة أو ابدأ جلسة حرة.';
     case CoachingTone.CALM:
-      return 'لا توجد مهمة نشطة الآن. فرّغ فكرة أو ابدأ جلسة تركيز حرة.';
+      return 'لا توجد مهمة نشطة الآن.';
     case CoachingTone.WARM:
     default:
-      return 'الذهن صافٍ الآن — فرّغ ما يدور في بالك بالأعلى أو ابدأ جلسة هادئة على راحتك.';
+      return 'لا توجد مهمة نشطة. فرّغ فكرة بالأعلى أو ابدأ جلسة حرة.';
   }
 }
