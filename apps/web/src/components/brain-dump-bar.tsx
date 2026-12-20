@@ -8,7 +8,7 @@ import {
   TaskDto,
 } from '@adhd-sec-brain/shared';
 import { BookmarkPlus, CheckSquare, Mic, Sparkles, Square, X } from 'lucide-react';
-import { FormEvent, KeyboardEvent, useRef, useState } from 'react';
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
 import {
   formatRecordSeconds,
   useVoiceCapture,
@@ -30,6 +30,12 @@ interface Props {
   onLinkGoal: (taskId: string, goalId: string | null) => Promise<void>;
 }
 
+const SORTING_PHRASES = [
+  'نلتقط الخيط الأهم...',
+  'نرتّب الأولويات بهدوء...',
+  'نجهّز خطوة البداية...',
+];
+
 const MODE_OPTIONS: Array<{
   key: CaptureMode;
   label: string;
@@ -39,19 +45,19 @@ const MODE_OPTIONS: Array<{
   {
     key: 'ai_dump',
     label: 'تفريغ ذكي',
-    placeholder: 'فرّغ ذهنك هنا... جملة أو أفكار مبعثرة',
+    placeholder: 'فرّغ ما في ذهنك هنا...',
     ctaLabel: 'فرّغ',
   },
   {
     key: 'quick_task',
     label: 'مهمة سريعة',
-    placeholder: 'أضف مهمة مباشرة الآن...',
+    placeholder: 'أضف مهمة سريعة الآن...',
     ctaLabel: 'أضف مهمة',
   },
   {
     key: 'memory_note',
     label: 'مذكرة / رابط',
-    placeholder: 'اركن فكرة أو ملاحظة أو رابط https://...',
+    placeholder: 'اركن فكرة أو رابط...',
     ctaLabel: 'احفظ',
   },
 ];
@@ -71,8 +77,20 @@ export function BrainDumpBar({
   const [text, setText] = useState('');
   const [mode, setMode] = useState<CaptureMode>('ai_dump');
   const [source, setSource] = useState<BrainDumpSource>(BrainDumpSource.TEXT);
+  const [sortingIdx, setSortingIdx] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!isSubmitting || mode !== 'ai_dump') {
+      setSortingIdx(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setSortingIdx((prev) => (prev + 1) % SORTING_PHRASES.length);
+    }, 1800);
+    return () => clearInterval(id);
+  }, [isSubmitting, mode]);
 
   const {
     recording,
@@ -154,7 +172,7 @@ export function BrainDumpBar({
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl surface-input p-2 flex items-end gap-2 max-w-full smooth-t"
+        className="rounded-2xl surface-input p-2 flex items-end gap-2 max-w-full smooth-t focus-within:border-[var(--accent-border)] focus-within:shadow-[0_0_0_3px_var(--accent-soft)]"
       >
         <textarea
           id="brain-dump-input"
@@ -170,7 +188,7 @@ export function BrainDumpBar({
           }}
           onKeyDown={handleKeyDown}
           placeholder={activeMode.placeholder}
-          className="flex-1 min-w-0 w-full bg-transparent px-2.5 py-2 text-sm leading-snug text-[var(--text-primary)] resize-none no-scrollbar placeholder:text-[var(--text-placeholder)] rounded-lg"
+          className="flex-1 min-w-0 w-full bg-transparent px-2.5 py-2 text-sm leading-snug text-[var(--text-primary)] resize-none no-scrollbar placeholder:text-[var(--text-placeholder)] placeholder:whitespace-nowrap placeholder:overflow-hidden placeholder:text-ellipsis rounded-lg"
         />
 
         <button
@@ -187,7 +205,13 @@ export function BrainDumpBar({
         >
           {recording ? (
             <>
-              <Square className="w-3 h-3 fill-current" />
+              <span className="inline-flex items-end gap-[2px] h-3.5 shrink-0" aria-hidden="true">
+                <span className="eq-bar eq-bar-1 w-[2px] h-2 rounded-full" style={{ background: 'var(--accent-text)' }} />
+                <span className="eq-bar eq-bar-2 w-[2px] h-3.5 rounded-full" style={{ background: 'var(--accent-text)' }} />
+                <span className="eq-bar eq-bar-3 w-[2px] h-2.5 rounded-full" style={{ background: 'var(--accent-text)' }} />
+                <span className="eq-bar eq-bar-4 w-[2px] h-3 rounded-full" style={{ background: 'var(--accent-text)' }} />
+              </span>
+              <Square className="w-2.5 h-2.5 fill-current" />
               <span className="tabular-nums">{formatRecordSeconds(recordSeconds)}</span>
             </>
           ) : (
@@ -203,14 +227,26 @@ export function BrainDumpBar({
         <button
           type="submit"
           disabled={isSubmitting || transcribing || !text.trim()}
-          className={`shrink-0 min-h-[38px] whitespace-nowrap ${
+          className={`pressable shrink-0 min-h-[38px] whitespace-nowrap ${
             text.trim() ? 'cta-primary' : 'cta-tonal'
           } disabled:opacity-45 disabled:pointer-events-none px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold smooth-t flex items-center gap-1.5`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className={`w-3.5 h-3.5 ${isSubmitting ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
           <span>{isSubmitting ? 'جاري الحفظ...' : activeMode.ctaLabel}</span>
         </button>
       </form>
+
+      {isSubmitting && mode === 'ai_dump' ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="panel-in px-3 py-1.5 rounded-xl text-xs flex items-center gap-2"
+          style={{ color: 'var(--accent-text)', background: 'var(--accent-soft)' }}
+        >
+          <Sparkles className="w-3.5 h-3.5 shrink-0 animate-pulse motion-reduce:animate-none" />
+          <span>{SORTING_PHRASES[sortingIdx]}</span>
+        </div>
+      ) : null}
 
       {voiceError ? (
         <div
@@ -234,7 +270,7 @@ export function BrainDumpBar({
       ) : null}
 
       {lastTriage ? (
-        <div className="rounded-2xl surface-card px-4 py-3 space-y-2.5 text-xs">
+        <div className="panel-in rounded-2xl surface-card px-4 py-3 space-y-2.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
               <span className="font-bold" style={{ color: 'var(--accent-text)' }}>

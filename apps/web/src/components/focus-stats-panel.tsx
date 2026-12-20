@@ -2,6 +2,7 @@
 
 import { FocusSessionStatus, FocusStatsDto } from '@adhd-sec-brain/shared';
 import { Clock, Flame, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 
 interface Props {
   stats: FocusStatsDto | null;
@@ -15,6 +16,8 @@ function formatDurationAr(minutes: number): string {
 }
 
 export function FocusStatsPanel({ stats }: Props) {
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+
   if (!stats) {
     return (
       <div className="py-6 text-center text-xs text-[var(--text-muted)]">
@@ -31,6 +34,9 @@ export function FocusStatsPanel({ stats }: Props) {
     1,
     ...stats.byGoal.map((g) => g.minutes),
   );
+  const defaultDay = stats.last7Days[stats.last7Days.length - 1] ?? null;
+  const activeDay =
+    stats.last7Days.find((d) => d.dateKey === selectedDayKey) ?? defaultDay;
 
   return (
     <div className="space-y-5">
@@ -83,51 +89,74 @@ export function FocusStatsPanel({ stats }: Props) {
 
       {/* 7-Day Calm Rhythm Bars */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <span className="flex items-center gap-1.5">
             <Flame className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
             <span>إيقاع آخر ٧ أيام</span>
           </span>
-          <span>بلا أي ضغط سلاسل</span>
+          {activeDay ? (
+            <span
+              className="px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums smooth-t"
+              style={{
+                background: activeDay.minutes > 0 ? 'var(--accent-soft)' : 'var(--bg-card)',
+                color: activeDay.minutes > 0 ? 'var(--accent-text)' : 'var(--text-muted)',
+              }}
+            >
+              {activeDay.labelAr}: {formatDurationAr(activeDay.minutes)}
+            </span>
+          ) : (
+            <span>بلا أي ضغط سلاسل</span>
+          )}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 items-end h-24 pt-2 border-b border-[var(--border-subtle)] pb-2">
+        <div className="grid grid-cols-7 gap-1.5 items-end h-28 pt-2 border-b border-[var(--border-subtle)] pb-2">
           {stats.last7Days.map((day, idx) => {
             const pct =
               day.minutes > 0
-                ? Math.max(12, Math.round((day.minutes / maxDayMinutes) * 100))
-                : 4;
+                ? Math.max(14, Math.round((day.minutes / maxDayMinutes) * 100))
+                : 5;
             const isToday = idx === stats.last7Days.length - 1;
+            const isSelected = activeDay?.dateKey === day.dateKey;
             return (
-              <div
+              <button
                 key={day.dateKey}
+                type="button"
+                aria-pressed={isSelected}
+                aria-label={`${day.labelAr}: ${formatDurationAr(day.minutes)}`}
                 title={`${day.labelAr}: ${day.minutes} دقيقة`}
-                className="flex flex-col items-center gap-1.5 h-full justify-end"
+                onMouseEnter={() => setSelectedDayKey(day.dateKey)}
+                onFocus={() => setSelectedDayKey(day.dateKey)}
+                onClick={() => setSelectedDayKey(day.dateKey)}
+                className="pressable group flex flex-col items-center gap-1.5 h-full justify-end rounded-lg px-0.5 py-1 hover:bg-[var(--bg-card)] smooth-t"
+                style={{
+                  background: isSelected ? 'var(--bg-card)' : undefined,
+                }}
               >
                 <div className="w-full flex-1 flex items-end justify-center">
                   <div
                     style={{
                       height: `${pct}%`,
+                      animationDelay: `${idx * 40}ms`,
                       background:
                         day.minutes === 0
                           ? 'var(--border-subtle)'
-                          : isToday
+                          : isSelected || isToday
                             ? 'var(--accent)'
                             : 'var(--accent-border)',
                     }}
-                    className="w-full max-w-[20px] rounded-t-md smooth-t"
+                    className="bar-grow w-full max-w-[22px] rounded-t-md group-hover:-translate-y-0.5 smooth-t"
                   />
                 </div>
                 <span
                   className="text-xs truncate max-w-full"
                   style={{
-                    color: isToday ? 'var(--accent-text)' : 'var(--text-muted)',
-                    fontWeight: isToday ? 700 : 400,
+                    color: isSelected || isToday ? 'var(--accent-text)' : 'var(--text-muted)',
+                    fontWeight: isSelected || isToday ? 700 : 400,
                   }}
                 >
                   {day.labelAr}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>

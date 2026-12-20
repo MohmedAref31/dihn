@@ -31,6 +31,8 @@ import {
   AlertCircle,
   Battery,
   BatteryCharging,
+  Check,
+  ChevronDown,
   Flame,
   Minimize2,
   Search,
@@ -108,6 +110,7 @@ import {
 import { BrainDumpBar } from './brain-dump-bar';
 import { CommandPalette } from './command-palette';
 import { DailyFlowBanner } from './daily-flow-banner';
+import { DihnLogo } from './dihn-logo';
 import { NightBriefModal } from './night-brief-modal';
 import { NowFocusMonolith } from './now-focus-monolith';
 import { OnboardingFlow } from './onboarding-flow';
@@ -115,17 +118,33 @@ import { PulseDrawer } from './pulse-drawer';
 import { RailTab, SafetyRail } from './safety-rail';
 import { SettingsDrawer } from './settings-drawer';
 
-const ENERGY_CYCLE: EnergyState[] = [
-  EnergyState.HEAVY,
-  EnergyState.STEADY,
-  EnergyState.FLOW,
-];
-
 const ENERGY_LABELS: Record<EnergyState, string> = {
   [EnergyState.HEAVY]: 'بطارية منخفضة',
   [EnergyState.STEADY]: 'إيقاع هادئ',
   [EnergyState.FLOW]: 'طاقة انطلاق',
 };
+
+const ENERGY_OPTIONS: Array<{
+  value: EnergyState;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: EnergyState.HEAVY,
+    label: 'بطارية منخفضة',
+    hint: 'شرارة دقيقتين ومهام أخف',
+  },
+  {
+    value: EnergyState.STEADY,
+    label: 'إيقاع هادئ',
+    hint: 'إيقاع متوازن خطوة بخطوة',
+  },
+  {
+    value: EnergyState.FLOW,
+    label: 'طاقة انطلاق',
+    hint: 'جلسات أعمق (٢٥ إلى ٤٥ د)',
+  },
+];
 
 export function CockpitWorkspace() {
   const router = useRouter();
@@ -149,6 +168,8 @@ export function CockpitWorkspace() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [nightBriefOpen, setNightBriefOpen] = useState(false);
   const [onboardingOverrideOpen, setOnboardingOverrideOpen] = useState(false);
+  const [energyMenuOpen, setEnergyMenuOpen] = useState(false);
+  const energyMenuRef = useRef<HTMLDivElement>(null);
 
   const [tunnelMode, setTunnelMode] = useState(false);
   const [soundscapePlaying, setSoundscapePlaying] = useState(false);
@@ -343,8 +364,8 @@ export function CockpitWorkspace() {
         activeTag === 'SELECT' ||
         (document.activeElement instanceof HTMLElement &&
           document.activeElement.isContentEditable);
-      const anyOverlayOpen =
-        paletteOpen || settingsOpen || pulseOpen || nightBriefOpen;
+    const anyOverlayOpen =
+        paletteOpen || settingsOpen || pulseOpen || nightBriefOpen || energyMenuOpen;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -372,13 +393,14 @@ export function CockpitWorkspace() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        board?.nowTask
+        board
       ) {
         e.preventDefault();
         setTunnelMode((v) => !v);
       } else if (e.key === 'Escape') {
         if (e.defaultPrevented) return;
-        if (paletteOpen) setPaletteOpen(false);
+        if (energyMenuOpen) setEnergyMenuOpen(false);
+        else if (paletteOpen) setPaletteOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (pulseOpen) setPulseOpen(false);
         else if (nightBriefOpen) setNightBriefOpen(false);
@@ -387,13 +409,21 @@ export function CockpitWorkspace() {
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [paletteOpen, settingsOpen, pulseOpen, nightBriefOpen, tunnelMode, board?.nowTask]);
+  }, [paletteOpen, settingsOpen, pulseOpen, nightBriefOpen, energyMenuOpen, tunnelMode, board]);
 
   useEffect(() => {
-    if (tunnelMode && !board?.nowTask) {
-      setTunnelMode(false);
-    }
-  }, [tunnelMode, board?.nowTask]);
+    if (!energyMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        energyMenuRef.current &&
+        !energyMenuRef.current.contains(e.target as Node)
+      ) {
+        setEnergyMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [energyMenuOpen]);
 
   const showToast = useCallback(
     (
@@ -483,7 +513,48 @@ export function CockpitWorkspace() {
     });
   };
 
+  const handleSelectSoundscape = useCallback(
+    (type: SoundscapeType) => {
+      const prevSoundscape = board?.focusProfile.soundscape;
+      const wasPlaying = soundscapePlaying;
+      const engineAudio = getSoundEngine();
+
+      if (type === SoundscapeType.OFF) {
+        engineAudio.stop();
+        setSoundscapePlaying(false);
+      } else {
+        engineAudio.start(type);
+        setSoundscapePlaying(engineAudio.isPlaying);
+      }
+
+      void engine.runOptimistic({
+        apply: (snap) => applyProfilePatch(snap, { soundscape: type }),
+        request: () => dihnApi.updateFocusProfile({ soundscape: type }),
+        reconcile: (snap, profile) => reconcileProfile(snap, profile),
+        onRollback: () => {
+          if (wasPlaying && prevSoundscape && prevSoundscape !== SoundscapeType.OFF) {
+            restartSoundscape(prevSoundscape);
+          } else {
+            getSoundEngine().stop();
+            setSoundscapePlaying(false);
+          }
+        },
+        errorMessage: 'تعذر تحديث صوت الخلفية.',
+      });
+    },
+    [board?.focusProfile.soundscape, engine, getSoundEngine, restartSoundscape, soundscapePlaying],
+  );
+
+  const handleSoundVolumeChange = useCallback(
+    (volume: number) => {
+      setSoundVolume(volume);
+      getSoundEngine().setVolume(volume);
+    },
+    [getSoundEngine],
+  );
+
   const handleSelectEnergy = async (energy: EnergyState) => {
+    setEnergyMenuOpen(false);
     const res = await engine.runOptimistic({
       apply: (snap) => applyEnergySelection(snap, energy),
       request: () => dihnApi.setLiveEnergy(energy),
@@ -495,12 +566,6 @@ export function CockpitWorkspace() {
     }
   };
 
-  const handleCycleEnergy = async () => {
-    const current = board?.focusProfile.currentEnergy ?? EnergyState.STEADY;
-    const next = ENERGY_CYCLE[(ENERGY_CYCLE.indexOf(current) + 1) % ENERGY_CYCLE.length];
-    await handleSelectEnergy(next);
-  };
-
   // AI-generated action: calm pending indicator, no fabricated optimistic output
   const handleSubmitDump = async (rawText: string, source: BrainDumpSource) => {
     setSubmittingDump(true);
@@ -510,10 +575,10 @@ export function CockpitWorkspace() {
       await refreshBoard({ force: true, quiet: true });
       if (res.overflowedToLaterCount > 0) {
         showToast(
-          `اليوم مكتمل (${board?.focusCapMax ?? 3}/${board?.focusCapMax ?? 3}) لحماية تركيزك — حُفظت ${res.overflowedToLaterCount} مهام في «لاحقاً».`,
+          `اكتمل حد اليوم (${board?.focusCapMax ?? 3}/${board?.focusCapMax ?? 3}). حُفظت ${res.overflowedToLaterCount} مهام في «لاحقاً».`,
         );
       } else {
-        showToast('تم تفريغ الأفكار وترتيبها بهدوء.');
+        showToast('تم تفريغ الأفكار وترتيبها.');
       }
     } catch (err) {
       showToast(
@@ -538,7 +603,7 @@ export function CockpitWorkspace() {
       errorMessage: 'تعذر إضافة المهمة.',
     });
     if (res.ok) {
-      showToast('أُضيفت المهمة مباشرة بدون تعقيد.');
+      showToast('أُضيفت المهمة.');
     }
   };
 
@@ -555,7 +620,7 @@ export function CockpitWorkspace() {
       errorMessage: 'تعذر حفظ المذكرة.',
     });
     if (res.ok) {
-      showToast('حُفظت في خزنة الذاكرة بهدوء.');
+      showToast('حُفظت في خزنة الذاكرة.');
     }
   };
 
@@ -779,7 +844,7 @@ export function CockpitWorkspace() {
       errorMessage: 'تعذر حفظ نقطة العودة.',
     });
     if (res.ok) {
-      showToast('حُفظت نقطة العودة. يمكنك الإغلاق والعودة في أي وقت.');
+      showToast('حُفظت نقطة العودة.');
     }
   };
 
@@ -990,7 +1055,7 @@ export function CockpitWorkspace() {
       errorMessage: 'تعذر حفظ المذكرة.',
     });
     if (res.ok) {
-      showToast('حُفظت في خزنة الذاكرة بهدوء.');
+      showToast('حُفظت في خزنة الذاكرة.');
     }
   };
 
@@ -1062,7 +1127,7 @@ export function CockpitWorkspace() {
     });
     if (res.ok) {
       if (res.value.status === GoalStatus.PAUSED) {
-        showToast('الأهداف النشطة مكتملة — وُضع الهدف الجديد على الرف بهدوء.');
+        showToast('الأهداف النشطة مكتملة. وُضع الهدف الجديد في المؤجلة.');
       } else {
         showToast('تمت إضافة الهدف.');
       }
@@ -1389,7 +1454,7 @@ export function CockpitWorkspace() {
       errorMessage: 'تعذر تمديد الجلسة.',
     });
     if (res.ok) {
-      showToast('ممتاز! واصل الزخم — الجلسة مستمرة.');
+      showToast('تمدّدت الجلسة بنجاح.');
     }
   };
 
@@ -1679,7 +1744,7 @@ export function CockpitWorkspace() {
   const isFocusDimmed =
     focusStats?.activeSession?.status === FocusSessionStatus.ACTIVE;
   const hasAnyAiKey = aiKeys.some((k) => k.configured);
-  const inTunnel = Boolean(tunnelMode && board?.nowTask);
+  const inTunnel = Boolean(tunnelMode && board);
   const nightBriefCandidates = board
     ? [board.nowTask, ...board.todayQueue, ...board.later].filter(
         (t): t is TaskDto => Boolean(t),
@@ -1710,45 +1775,114 @@ export function CockpitWorkspace() {
         : BatteryCharging;
 
   return (
-    <main className="min-h-screen px-3 py-4 sm:px-8 sm:py-8">
+    <main
+      data-energy={currentEnergy}
+      className="workspace-shell min-h-screen px-3 py-4 sm:px-8 sm:py-8"
+    >
       <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
         {/* Top Calm Identity + Live Energy + Search + Pulse + Settings */}
         {!inTunnel ? (
           <header className="space-y-3 sm:space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div className="space-y-0.5">
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-ruqaa text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-                    ذِهن
-                  </span>
+                <div className="flex items-center gap-2.5">
+                  <DihnLogo variant="lockup" size="md" />
                   <span className="text-xs text-[var(--text-muted)]">
                     {localHour !== null && profile
                       ? getGreeting(profile.coachingTone, currentUser?.name, localHour)
-                      : 'مساعدك التنفيذي الخارجي'}
+                      : 'مساحتك للتركيز'}
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => void handleCycleEnergy()}
-                  title="تبديل حالة الطاقة الحالية"
-                  className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-primary)] font-medium smooth-t"
-                >
-                  <EnergyIcon
-                    className="w-3.5 h-3.5"
-                    style={{
-                      color:
-                        currentEnergy === EnergyState.HEAVY
-                          ? 'var(--win-text)'
-                          : currentEnergy === EnergyState.FLOW
-                            ? 'var(--accent)'
-                            : 'var(--text-secondary)',
-                    }}
-                  />
-                  <span>{ENERGY_LABELS[currentEnergy]}</span>
-                </button>
+                <div ref={energyMenuRef} className="relative">
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={energyMenuOpen}
+                    onClick={() => setEnergyMenuOpen((v) => !v)}
+                    title="تحديد حالة الطاقة الحالية"
+                    className="pressable min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-card text-[var(--text-primary)] font-medium smooth-t"
+                  >
+                    <EnergyIcon
+                      className="w-3.5 h-3.5"
+                      style={{
+                        color:
+                          currentEnergy === EnergyState.HEAVY
+                            ? 'var(--win-text)'
+                            : currentEnergy === EnergyState.FLOW
+                              ? 'var(--accent)'
+                              : 'var(--text-secondary)',
+                      }}
+                    />
+                    <span>{ENERGY_LABELS[currentEnergy]}</span>
+                    <ChevronDown
+                      className={`w-3 h-3 text-[var(--text-muted)] transition-transform ${
+                        energyMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {energyMenuOpen ? (
+                    <div
+                      role="menu"
+                      aria-label="اختيار حالة الطاقة"
+                      className="panel-in absolute top-full start-0 mt-2 z-40 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl surface-panel p-2 shadow-2xl space-y-1 text-xs"
+                    >
+                      {ENERGY_OPTIONS.map((opt) => {
+                        const active = currentEnergy === opt.value;
+                        const OptIcon =
+                          opt.value === EnergyState.HEAVY
+                            ? Battery
+                            : opt.value === EnergyState.FLOW
+                              ? Flame
+                              : BatteryCharging;
+                        const optColor =
+                          opt.value === EnergyState.HEAVY
+                            ? 'var(--win-text)'
+                            : opt.value === EnergyState.FLOW
+                              ? 'var(--accent-text)'
+                              : 'var(--text-primary)';
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={active}
+                            onClick={() => void handleSelectEnergy(opt.value)}
+                            className="pressable w-full min-h-[44px] px-2.5 py-2 rounded-xl border text-start flex items-center justify-between gap-2 smooth-t"
+                            style={{
+                              background: active ? 'var(--accent-soft)' : 'transparent',
+                              borderColor: active ? 'var(--accent-border)' : 'transparent',
+                            }}
+                          >
+                            <div className="flex items-start gap-2 min-w-0">
+                              <OptIcon
+                                className="w-4 h-4 shrink-0 mt-0.5"
+                                style={{ color: optColor }}
+                              />
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="font-bold text-[var(--text-primary)]">
+                                  {opt.label}
+                                </div>
+                                <div className="text-xs text-[var(--text-muted)] leading-snug">
+                                  {opt.hint}
+                                </div>
+                              </div>
+                            </div>
+                            {active ? (
+                              <Check
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: 'var(--accent-text)' }}
+                              />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
 
                 <button
                   type="button"
@@ -1836,7 +1970,7 @@ export function CockpitWorkspace() {
           <div className="space-y-4">
             {slowLoad ? (
               <div className="rounded-2xl px-4 py-2.5 surface-card text-xs text-[var(--text-secondary)] text-center">
-                جاري إيقاظ الخادم بهدوء... قد يستغرق الأمر بضع ثوانٍ عند أول فتح.
+                جاري تشغيل الخادم، قد يستغرق ثوانٍ عند أول فتح.
               </div>
             ) : null}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8">
@@ -1848,7 +1982,7 @@ export function CockpitWorkspace() {
           <div className="max-w-2xl mx-auto min-h-[82vh] flex flex-col justify-center space-y-4">
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-[var(--text-muted)]">
-                وضع النفق — تركيز بلا تشتّت
+                وضع النفق
               </span>
               <button
                 type="button"
@@ -1871,9 +2005,12 @@ export function CockpitWorkspace() {
               focusDimmed={Boolean(isFocusDimmed)}
               tunnelMode={true}
               soundscapePlaying={soundscapePlaying}
+              soundVolume={soundVolume}
               celebratingWin={celebratingWin}
               onToggleTunnelMode={() => setTunnelMode(false)}
               onToggleSoundscape={handleToggleSoundscape}
+              onSoundVolumeChange={handleSoundVolumeChange}
+              onSelectSoundscape={handleSelectSoundscape}
               onPickEasierTask={handlePickEasierTask}
               onPullCheckpointTask={handlePullCheckpointTask}
               onSavePoint={handleSavePoint}
@@ -1935,9 +2072,12 @@ export function CockpitWorkspace() {
                   focusDimmed={Boolean(isFocusDimmed)}
                   tunnelMode={false}
                   soundscapePlaying={soundscapePlaying}
+                  soundVolume={soundVolume}
                   celebratingWin={celebratingWin}
                   onToggleTunnelMode={() => setTunnelMode(true)}
                   onToggleSoundscape={handleToggleSoundscape}
+                  onSoundVolumeChange={handleSoundVolumeChange}
+                  onSelectSoundscape={handleSelectSoundscape}
                   onPickEasierTask={handlePickEasierTask}
                   onPullCheckpointTask={handlePullCheckpointTask}
                   onSavePoint={handleSavePoint}
@@ -2047,7 +2187,7 @@ export function CockpitWorkspace() {
         onSelectGoal={() => setActiveTab('plan')}
         onSetEnergy={handleSelectEnergy}
         onToggleTunnel={() => {
-          if (board?.nowTask) setTunnelMode((v) => !v);
+          if (board) setTunnelMode((v) => !v);
         }}
         onToggleSoundscape={handleToggleSoundscape}
         onPickEasierTask={handlePickEasierTask}

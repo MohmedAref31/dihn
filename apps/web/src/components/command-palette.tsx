@@ -300,7 +300,7 @@ export function CommandPalette({
         role="dialog"
         aria-modal="true"
         aria-label="البحث والأوامر السريعة"
-        className="w-full max-w-xl rounded-3xl surface-panel shadow-2xl overflow-hidden"
+        className="modal-in w-full max-w-xl rounded-3xl surface-panel shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
