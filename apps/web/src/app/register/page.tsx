@@ -4,6 +4,7 @@ import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
+import { DihnLogo } from '../../components/dihn-logo';
 import {
   dihnApi,
   getStoredAuthToken,
@@ -51,7 +52,9 @@ export default function RegisterPage() {
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md rounded-3xl surface-panel p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="text-center space-y-2">
-          <h1 className="font-ruqaa text-4xl font-bold text-[var(--text-primary)]">ذِهن</h1>
+          <h1 className="flex justify-center">
+            <DihnLogo variant="lockup" size="lg" />
+          </h1>
           <p className="text-xs text-[var(--text-muted)] leading-relaxed">
             أنشئ مساحتك الخاصة لترتيب أفكارك ومهامك بدون إرهاق.
           </p>

@@ -18,16 +18,18 @@ const arefRuqaa = Aref_Ruqaa({
 });
 
 export const metadata: Metadata = {
-  title: 'ذِهن — مساعدك التنفيذي الخارجي',
+  title: 'ذِهن · مساحتك للتركيز',
   description:
-    'عقل ثانٍ هادئ لإدارة التركيز والأهداف والمهام خطوة بخطوة بدون تشتت أو إرهاق ذهني.',
+    'مساحة عربية هادئة لترتيب الأفكار والمهام والتركيز خطوة بخطوة.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icons/icon-64.png', sizes: '64x64', type: 'image/png' },
+      { url: '/icons/icon-40.png', sizes: '40x40', type: 'image/png' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     ],
-    apple: '/icons/icon-192.png',
+    apple: { url: '/icons/icon-180.png', sizes: '180x180', type: 'image/png' },
   },
 };
 

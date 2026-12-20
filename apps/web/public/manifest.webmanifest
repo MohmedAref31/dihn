@@ -1,11 +1,11 @@
 {
-  "name": "ذِهن — العقل الثاني",
+  "name": "ذِهن · العقل الثاني",
   "short_name": "ذِهن",
   "description": "مساعد تنفيذي خارجي لتفريغ الذهن وكسر جمود البداية وإقفال آخر ١٠٪.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#121012",
-  "theme_color": "#E12D48",
+  "background_color": "#0B0B12",
+  "theme_color": "#0B0B12",
   "dir": "rtl",
   "lang": "ar",
   "icons": [
@@ -13,13 +13,19 @@
       "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon.svg",

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { DihnLogo } from '../../components/dihn-logo';
 import { Suspense, useEffect, useState } from 'react';
 import {
   ApiError,
@@ -128,7 +129,9 @@ function ShareTargetHandler() {
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md rounded-3xl surface-panel p-6 sm:p-8 text-center space-y-4 shadow-2xl">
-        <h1 className="font-ruqaa text-3xl font-bold text-[var(--text-primary)]">ذِهن</h1>
+        <h1 className="flex justify-center">
+          <DihnLogo variant="lockup" size="md" />
+        </h1>
 
         {status === 'saving' ? (
           <p className="text-sm text-[var(--text-secondary)]">
