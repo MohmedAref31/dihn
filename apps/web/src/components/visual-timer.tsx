@@ -8,6 +8,7 @@ interface Props {
   progressRatio: number; // 0 to 1 remaining
   isBreak?: boolean;
   isCountUp?: boolean;
+  status?: 'idle' | 'active' | 'paused';
   label?: string;
 }
 
@@ -32,19 +33,42 @@ export function VisualTimer({
   progressRatio,
   isBreak = false,
   isCountUp = false,
+  status = 'idle',
   label,
 }: Props) {
   const clamped = Math.max(0, Math.min(1, progressRatio));
-  const strokeColor = isBreak ? 'var(--win)' : 'var(--accent)';
+  const strokeColor = isBreak
+    ? 'var(--win)'
+    : status === 'paused'
+      ? 'var(--text-muted)'
+      : 'var(--accent)';
   const softTrack = 'var(--border-subtle)';
+  const statusLabel =
+    label ??
+    (isBreak
+      ? 'استراحة هادئة'
+      : status === 'paused'
+        ? 'متوقف مؤقتاً'
+        : isCountUp
+          ? 'وقت منقضٍ'
+          : status === 'active'
+            ? 'جلسة تركيز نشطة'
+            : 'الوقت البصري');
+  const dotClass =
+    status === 'active' && !isBreak
+      ? 'w-2 h-2 rounded-full shrink-0 animate-pulse motion-reduce:animate-none'
+      : 'w-2 h-2 rounded-full shrink-0';
 
   if (style === VisualTimerStyle.BAR) {
     const widthPct = isCountUp ? 100 : Math.round(clamped * 100);
     return (
       <div className="w-full py-1 space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-[var(--text-muted)] font-medium">
-            {isBreak ? 'استراحة قصيرة' : label || 'الوقت المتبقي'}
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] font-medium">
+            {status !== 'idle' || isBreak ? (
+              <span className={dotClass} style={{ background: strokeColor }} />
+            ) : null}
+            <span>{statusLabel}</span>
           </span>
           <span
             className="text-lg font-bold tabular-nums tracking-tight"
@@ -70,19 +94,17 @@ export function VisualTimer({
     return (
       <div className="flex items-center gap-2.5 py-1">
         <span
-          className="w-2.5 h-2.5 rounded-full shrink-0"
+          className={dotClass}
           style={{ background: strokeColor }}
         />
-        <div className="flex items-baseline gap-1.5">
+        <div className="flex items-baseline gap-2">
           <span
             className="text-xl font-bold tabular-nums"
             style={{ color: isBreak ? 'var(--win-text)' : 'var(--text-primary)' }}
           >
             {formatTimerText(displaySeconds, true)}
           </span>
-          {label ? (
-            <span className="text-xs text-[var(--text-muted)]">{label}</span>
-          ) : null}
+          <span className="text-xs text-[var(--text-muted)]">{statusLabel}</span>
         </div>
       </div>
     );
@@ -119,9 +141,12 @@ export function VisualTimer({
           />
         </svg>
       </div>
-      <div className="space-y-0.5">
-        <div className="text-xs text-[var(--text-muted)]">
-          {isBreak ? 'استراحة هادئة' : label || (isCountUp ? 'وقت منقضٍ' : 'الوقت البصري')}
+      <div className="space-y-1">
+        <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+          {status !== 'idle' || isBreak ? (
+            <span className={dotClass} style={{ background: strokeColor }} />
+          ) : null}
+          <span>{statusLabel}</span>
         </div>
         <div
           className="text-xl sm:text-2xl font-bold tabular-nums leading-none"

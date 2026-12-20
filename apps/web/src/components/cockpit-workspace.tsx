@@ -377,6 +377,7 @@ export function CockpitWorkspace() {
         e.preventDefault();
         setTunnelMode((v) => !v);
       } else if (e.key === 'Escape') {
+        if (e.defaultPrevented) return;
         if (paletteOpen) setPaletteOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (pulseOpen) setPulseOpen(false);
@@ -1845,11 +1846,14 @@ export function CockpitWorkspace() {
           </div>
         ) : inTunnel ? (
           <div className="max-w-2xl mx-auto min-h-[82vh] flex flex-col justify-center space-y-4">
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-[var(--text-muted)]">
+                وضع النفق — تركيز بلا تشتّت
+              </span>
               <button
                 type="button"
                 onClick={() => setTunnelMode(false)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] smooth-t"
+                className="min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
                 <span>خروج من النفق (Esc)</span>

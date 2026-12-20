@@ -29,6 +29,7 @@ import {
   Play,
   Sparkles,
   Square,
+  X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -217,11 +218,13 @@ export function NowFocusMonolith({
     setShowMobileNotifPrompt(Notification.permission === 'default');
   }, [activeSession, notifPromptDismissed]);
 
-  const [close10Open, setClose10Open] = useState(false);
-  const [driftedOpen, setDriftedOpen] = useState(false);
-  const [frictionOpen, setFrictionOpen] = useState(false);
+  type RescuePanel = 'friction' | 'drifted' | 'savePoint' | 'close10' | null;
+  const [activeRescue, setActiveRescue] = useState<RescuePanel>(null);
+  const frictionOpen = activeRescue === 'friction';
+  const driftedOpen = activeRescue === 'drifted';
+  const savePointOpen = activeRescue === 'savePoint';
+  const close10Open = activeRescue === 'close10';
   const [breatheSeconds, setBreatheSeconds] = useState<number | null>(null);
-  const [savePointOpen, setSavePointOpen] = useState(false);
   const [saveRecap, setSaveRecap] = useState('');
   const [saveNextStep, setSaveNextStep] = useState('');
   const [distractionText, setDistractionText] = useState('');
@@ -242,17 +245,27 @@ export function NowFocusMonolith({
   const hyperfocusNotifiedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setClose10Open(false);
-    setDriftedOpen(false);
-    setFrictionOpen(false);
+    setActiveRescue(null);
     setBreatheSeconds(null);
-    setSavePointOpen(false);
     setSaveRecap('');
     setSaveNextStep('');
     setDistractionText('');
     setEditing(false);
     setConfirmDelete(false);
   }, [nowTask?.id]);
+
+  useEffect(() => {
+    if (!activeRescue) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setActiveRescue(null);
+        setBreatheSeconds(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [activeRescue]);
 
   useEffect(() => {
     setSelectedPresetKey(
@@ -420,7 +433,7 @@ export function NowFocusMonolith({
   const handleStartSparkDirect = async () => {
     setBreatherSeconds(null);
     setCheckedBreakItems([]);
-    setFrictionOpen(false);
+    setActiveRescue(null);
     setBreatheSeconds(null);
     setBusyAction('start');
     try {
@@ -476,22 +489,28 @@ export function NowFocusMonolith({
       </button>
     ) : null;
 
+  const timerStatus: 'idle' | 'active' | 'paused' = activeSession
+    ? activeSession.status === FocusSessionStatus.PAUSED
+      ? 'paused'
+      : 'active'
+    : 'idle';
+
   const renderBreatherStrip = () => {
     if (breatherSeconds === null) return null;
     return (
       <div
-        className="rounded-2xl p-4 border space-y-3 text-xs"
-        style={{ background: 'var(--win-soft)', borderColor: 'var(--win-border)' }}
+        className="border-s-2 ps-3.5 py-3 pe-3 rounded-e-2xl space-y-3 text-xs"
+        style={{ background: 'var(--win-soft)', borderColor: 'var(--win)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-bold" style={{ color: 'var(--win-text)' }}>
-            <Coffee className="w-4 h-4" />
+            <Coffee className="w-4 h-4 shrink-0" />
             <span>استراحة ٥ د — اختر شحناً سريعاً بدون تشتّت:</span>
           </div>
           <button
             type="button"
             onClick={() => setBreatherSeconds(null)}
-            className="px-3 py-1 rounded-xl surface-card font-semibold text-[var(--text-primary)]"
+            className="min-h-[36px] px-3 py-1.5 rounded-xl cta-tonal font-semibold"
           >
             إنهاء الاستراحة
           </button>
@@ -504,6 +523,7 @@ export function NowFocusMonolith({
               <button
                 key={item}
                 type="button"
+                aria-pressed={done}
                 onClick={() =>
                   setCheckedBreakItems((prev) =>
                     prev.includes(item)
@@ -511,18 +531,165 @@ export function NowFocusMonolith({
                       : [...prev, item],
                   )
                 }
-                className="min-h-[36px] px-3 py-1.5 rounded-xl border text-xs smooth-t flex items-center gap-1.5"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs smooth-t flex items-center gap-1.5"
                 style={{
                   background: done ? 'var(--win)' : 'var(--bg-input)',
                   borderColor: done ? 'var(--win)' : 'var(--border-subtle)',
                   color: done ? 'var(--win-on)' : 'var(--text-primary)',
                 }}
               >
-                {done ? <Check className="w-3 h-3" /> : null}
+                {done ? <Check className="w-3.5 h-3.5" /> : null}
                 <span>{item}</span>
               </button>
             );
           })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderHyperfocusBanner = () => {
+    if (!showHyperfocusCheck || !activeSession) return null;
+    return (
+      <div
+        className="border-s-2 ps-3.5 py-3 pe-3 rounded-e-2xl space-y-2.5 text-xs"
+        style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber)' }}
+      >
+        <div className="font-semibold leading-relaxed" style={{ color: 'var(--amber-text)' }}>
+          {getHyperfocusCheckMessage(
+            focusProfile.coachingTone,
+            Math.max(1, Math.round(elapsedSeconds / 60)),
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setDismissedHyperfocusSessionId(activeSession.id)}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl cta-tonal font-semibold"
+          >
+            واصل بهدوء
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void onFinishSession(activeSession.id, {
+                status: FocusSessionStatus.COMPLETED,
+              });
+              startBreak();
+            }}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl border font-bold"
+            style={{
+              background: 'var(--win-soft)',
+              borderColor: 'var(--win-border)',
+              color: 'var(--win-text)',
+            }}
+          >
+            استراحة ٥ د
+          </button>
+          {nowTask ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDismissedHyperfocusSessionId(activeSession.id);
+                setActiveRescue('savePoint');
+                if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
+              }}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              احفظ نقطة عودة
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
+  const renderForgottenSessionForm = () => {
+    if (!activeSession?.needsDurationConfirm) return null;
+    return (
+      <form
+        onSubmit={handleTrimConfirm}
+        className="border-s-2 ps-3.5 py-3 pe-3 rounded-e-2xl space-y-2.5 text-xs"
+        style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber)' }}
+      >
+        <div className="font-semibold leading-relaxed" style={{ color: 'var(--amber-text)' }}>
+          يبدو أن جلسة التركيز المفتوحة بقيت تعمل لأكثر من ٣ ساعات — كم دقيقة ركزت فعلاً؟
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            aria-label="عدد دقائق التركيز الفعلية"
+            min={1}
+            max={720}
+            value={trimMinutesInput}
+            onChange={(e) => setTrimMinutesInput(e.target.value)}
+            className="w-24 min-h-[38px] surface-input rounded-xl px-3 py-1.5 tabular-nums"
+          />
+          <span className="text-[var(--text-secondary)]">دقيقة</span>
+          <button
+            type="submit"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-xl cta-primary font-bold"
+          >
+            تأكيد وحفظ
+          </button>
+        </div>
+      </form>
+    );
+  };
+
+  const renderTimedFinishedPanel = () => {
+    if (!activeSession || !timedFinished) return null;
+    return (
+      <div
+        className="border-s-2 ps-3.5 py-3 pe-3 rounded-e-2xl space-y-3"
+        style={{ background: 'var(--win-soft)', borderColor: 'var(--win)' }}
+      >
+        <div className="text-xs font-bold leading-relaxed" style={{ color: 'var(--win-text)' }}>
+          {getSparkCompleteMessage(focusProfile.coachingTone)}
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => void onExtendSession(activeSession.id, { addSeconds: 900 })}
+            className="min-h-[38px] cta-primary px-4 py-2 rounded-xl font-bold"
+          >
+            واصل +١٥ د
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void onFinishSession(activeSession.id, {
+                status: FocusSessionStatus.COMPLETED,
+              });
+              startBreak();
+            }}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl border font-bold"
+            style={{
+              background: 'var(--win-soft)',
+              borderColor: 'var(--win-border)',
+              color: 'var(--win-text)',
+            }}
+          >
+            استراحة ٥ د
+          </button>
+          <button
+            type="button"
+            onClick={() => void onExtendSession(activeSession.id, { switchToOpen: true })}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl cta-tonal font-medium"
+          >
+            وضع مفتوح
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void onFinishSession(activeSession.id, {
+                status: FocusSessionStatus.COMPLETED,
+              })
+            }
+            className="min-h-[38px] px-3.5 py-2 rounded-xl surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            حفظ وإنهاء
+          </button>
         </div>
       </div>
     );
@@ -571,20 +738,52 @@ export function NowFocusMonolith({
           celebratingWin ? 'celebrate-glow' : ''
         } rounded-2xl sm:rounded-3xl p-5 sm:p-8 space-y-5 smooth-t`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full surface-card text-xs text-[var(--text-secondary)]">
-            <span className="w-2 h-2 rounded-full" style={{ background: 'var(--win)' }} />
-            <span>الذهن صافٍ الآن</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {soundControlButton}
-            <VisualTimer
-              style={focusProfile.timerStyle}
-              displaySeconds={displaySeconds}
-              progressRatio={progressRatio}
-              isBreak={breatherSeconds !== null}
-              isCountUp={activeSession?.mode === FocusSessionMode.OPEN}
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="inline-flex items-center gap-2 text-xs font-bold">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                activeSession?.status === FocusSessionStatus.ACTIVE
+                  ? 'animate-pulse motion-reduce:animate-none'
+                  : ''
+              }`}
+              style={{
+                background:
+                  activeSession?.status === FocusSessionStatus.PAUSED
+                    ? 'var(--text-muted)'
+                    : activeSession
+                      ? 'var(--accent)'
+                      : 'var(--win)',
+              }}
             />
+            <span
+              style={{
+                color:
+                  activeSession?.status === FocusSessionStatus.PAUSED
+                    ? 'var(--text-muted)'
+                    : activeSession
+                      ? 'var(--accent-text)'
+                      : 'var(--text-secondary)',
+              }}
+            >
+              {activeSession
+                ? activeSession.status === FocusSessionStatus.PAUSED
+                  ? 'جلسة حرة متوقفة'
+                  : 'جلسة تركيز حرة'
+                : 'الذهن صافٍ الآن'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {soundControlButton}
+            <button
+              type="button"
+              onClick={() => setMuted((m) => !m)}
+              aria-pressed={muted}
+              title={muted ? 'تفعيل صوت انتهاء المؤقت' : 'كتم صوت انتهاء المؤقت'}
+              aria-label={muted ? 'تفعيل صوت انتهاء المؤقت' : 'كتم صوت انتهاء المؤقت'}
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
+            >
+              {muted ? <BellOff className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+            </button>
           </div>
         </div>
 
@@ -598,21 +797,40 @@ export function NowFocusMonolith({
         </div>
 
         {latestWorkspaceSavePoint ? (
-          <div className="rounded-2xl p-3.5 surface-card space-y-1 text-xs">
-            <div className="font-bold flex items-center gap-1.5" style={{ color: 'var(--win-text)' }}>
-              <Bookmark className="w-3.5 h-3.5" />
+          <div
+            className="text-xs text-[var(--text-secondary)] border-s-2 ps-3 py-1 space-y-0.5"
+            style={{ borderColor: 'var(--win)' }}
+          >
+            <div className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--win-text)' }}>
+              <Bookmark className="w-3.5 h-3.5 shrink-0" />
               <span>آخر نقطة عودة محفوظة ({latestWorkspaceSavePoint.taskTitle})</span>
             </div>
             <p className="text-[var(--text-secondary)]">
-              {latestWorkspaceSavePoint.recapText} — الخطوة الجاية:{' '}
+              {latestWorkspaceSavePoint.recapText} — الخطوة القادمة:{' '}
               {latestWorkspaceSavePoint.nextTwoMinStep}
             </p>
           </div>
         ) : null}
 
-        {renderBreatherStrip()}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className={focusProfile.timerStyle === 'BAR' ? 'w-full' : ''}>
+            <VisualTimer
+              style={focusProfile.timerStyle}
+              displaySeconds={displaySeconds}
+              progressRatio={progressRatio}
+              isBreak={breatherSeconds !== null}
+              isCountUp={activeSession?.mode === FocusSessionMode.OPEN}
+              status={timerStatus}
+            />
+          </div>
+        </div>
 
-        {!activeSession ? (
+        {renderHyperfocusBanner()}
+        {renderForgottenSessionForm()}
+
+        {breatherSeconds !== null ? (
+          renderBreatherStrip()
+        ) : !activeSession ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -664,19 +882,21 @@ export function NowFocusMonolith({
               type="button"
               disabled={busyAction === 'start'}
               onClick={() => void handleStartPreset(true)}
-              className="w-full cta-primary py-3.5 px-6 rounded-2xl text-sm font-bold smooth-t flex items-center justify-center gap-2"
+              className="w-full min-h-[46px] cta-primary py-3 px-6 rounded-2xl text-sm font-bold smooth-t flex items-center justify-center gap-2"
             >
               <Play className="w-4 h-4" />
               <span>ابدأ جلسة تركيز حرة ({activePreset.label})</span>
             </button>
           </div>
+        ) : timedFinished ? (
+          renderTimedFinishedPanel()
         ) : (
           <div className="flex flex-wrap gap-2">
             {activeSession.status === FocusSessionStatus.ACTIVE ? (
               <button
                 type="button"
                 onClick={() => void onPauseSession(activeSession.id)}
-                className="flex-1 py-3 px-4 rounded-2xl surface-card text-sm font-semibold flex items-center justify-center gap-2 text-[var(--text-primary)]"
+                className="flex-1 min-w-[170px] min-h-[46px] py-3 px-4 rounded-2xl cta-tonal text-sm font-bold smooth-t flex items-center justify-center gap-2"
               >
                 <Pause className="w-4 h-4" />
                 <span>إيقاف مؤقت</span>
@@ -685,7 +905,7 @@ export function NowFocusMonolith({
               <button
                 type="button"
                 onClick={() => void onResumeSession(activeSession.id)}
-                className="flex-1 cta-primary py-3 px-4 rounded-2xl text-sm font-bold flex items-center justify-center gap-2"
+                className="flex-1 min-w-[170px] min-h-[46px] cta-primary py-3 px-4 rounded-2xl text-sm font-bold smooth-t flex items-center justify-center gap-2"
               >
                 <Play className="w-4 h-4" />
                 <span>استئناف الجلسة</span>
@@ -698,8 +918,7 @@ export function NowFocusMonolith({
                   status: FocusSessionStatus.COMPLETED,
                 })
               }
-              className="py-3 px-5 rounded-2xl text-sm font-bold flex items-center gap-1.5"
-              style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
+              className="min-h-[46px] py-3 px-5 rounded-2xl surface-card hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t flex items-center gap-1.5"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>حفظ وإنهاء</span>
@@ -733,7 +952,7 @@ export function NowFocusMonolith({
 
   const handleClose10Click = async () => {
     const nextOpen = !close10Open;
-    setClose10Open(nextOpen);
+    setActiveRescue(nextOpen ? 'close10' : null);
     if (nextOpen && wrapUpSteps.length === 0) {
       setBusyAction('close10');
       try {
@@ -750,7 +969,7 @@ export function NowFocusMonolith({
     try {
       await onDrifted(distractionText);
       setDistractionText('');
-      setDriftedOpen(false);
+      setActiveRescue(null);
     } finally {
       setBusyAction(null);
     }
@@ -808,9 +1027,33 @@ export function NowFocusMonolith({
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1.5 shrink-0">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />
-            <span className="text-xs font-bold tracking-wide" style={{ color: 'var(--accent-text)' }}>
-              الآن فقط
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                activeSession?.status === FocusSessionStatus.ACTIVE
+                  ? 'animate-pulse motion-reduce:animate-none'
+                  : ''
+              }`}
+              style={{
+                background:
+                  activeSession?.status === FocusSessionStatus.PAUSED
+                    ? 'var(--text-muted)'
+                    : 'var(--accent)',
+              }}
+            />
+            <span
+              className="text-xs font-bold tracking-wide"
+              style={{
+                color:
+                  activeSession?.status === FocusSessionStatus.PAUSED
+                    ? 'var(--text-muted)'
+                    : 'var(--accent-text)',
+              }}
+            >
+              {activeSession
+                ? activeSession.status === FocusSessionStatus.PAUSED
+                  ? 'متوقفة مؤقتاً'
+                  : 'جلسة نشطة'
+                : 'الآن فقط'}
             </span>
           </span>
           <span className="text-xs text-[var(--text-muted)] truncate max-w-[260px] sm:max-w-[340px]">
@@ -846,26 +1089,22 @@ export function NowFocusMonolith({
 
         <div className="flex items-center gap-1.5">
           {soundControlButton}
-          <button
-            type="button"
-            onClick={onToggleTunnelMode}
-            title={tunnelMode ? 'خروج من وضع النفق (Esc)' : 'وضع النفق — إخفاء كل ما عدا هذه المهمة (T)'}
-            className="flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium border smooth-t"
-            style={{
-              background: tunnelMode ? 'var(--accent-soft)' : 'var(--bg-card)',
-              borderColor: tunnelMode ? 'var(--accent-border)' : 'var(--border-subtle)',
-              color: tunnelMode ? 'var(--accent-text)' : 'var(--text-muted)',
-            }}
-          >
-            {tunnelMode ? (
-              <Minimize2 className="w-4 h-4" />
-            ) : (
+          {!tunnelMode ? (
+            <button
+              type="button"
+              onClick={onToggleTunnelMode}
+              title="وضع النفق — إخفاء كل ما عدا هذه المهمة (T)"
+              className="flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium border smooth-t"
+              style={{
+                background: 'var(--bg-card)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
               <Maximize2 className="w-4 h-4" />
-            )}
-            <span className="hidden sm:inline">
-              {tunnelMode ? 'خروج' : 'وضع النفق'}
-            </span>
-          </button>
+              <span className="hidden sm:inline">وضع النفق</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
@@ -1106,7 +1345,7 @@ export function NowFocusMonolith({
               style={{ borderColor: 'var(--win)' }}
             >
               <div>
-                <span className="font-semibold ms-1" style={{ color: 'var(--win-text)' }}>
+                <span className="font-semibold me-1" style={{ color: 'var(--win-text)' }}>
                   توقفك السابق:
                 </span>
                 <span>{nowTask.latestSavePoint.recapText}</span>
@@ -1186,87 +1425,16 @@ export function NowFocusMonolith({
             progressRatio={progressRatio}
             isBreak={breatherSeconds !== null}
             isCountUp={activeSession?.mode === FocusSessionMode.OPEN}
+            status={timerStatus}
           />
         </div>
       </div>
 
       {/* Soft Hyperfocus Check-In */}
-      {showHyperfocusCheck && activeSession ? (
-        <div
-          className="rounded-2xl p-3.5 border space-y-2.5 text-xs"
-          style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber-border)' }}
-        >
-          <div className="font-semibold" style={{ color: 'var(--amber-text)' }}>
-            {getHyperfocusCheckMessage(
-              focusProfile.coachingTone,
-              Math.max(1, Math.round(elapsedSeconds / 60)),
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setDismissedHyperfocusSessionId(activeSession.id)}
-              className="px-3 py-1.5 rounded-xl surface-input font-semibold"
-            >
-              واصل بهدوء
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                void onFinishSession(activeSession.id, {
-                  status: FocusSessionStatus.COMPLETED,
-                });
-                startBreak();
-              }}
-              className="px-3 py-1.5 rounded-xl font-bold"
-              style={{ background: 'var(--win)', color: 'var(--win-on)' }}
-            >
-              استراحة ٥ د
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDismissedHyperfocusSessionId(activeSession.id);
-                setSavePointOpen(true);
-                if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
-              }}
-              className="px-3 py-1.5 rounded-xl surface-input"
-            >
-              احفظ نقطة عودة
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {renderHyperfocusBanner()}
 
       {/* Forgotten Open Session Confirmation (>3h) */}
-      {activeSession?.needsDurationConfirm ? (
-        <form
-          onSubmit={handleTrimConfirm}
-          className="rounded-2xl p-4 border space-y-2.5 text-xs"
-          style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber-border)' }}
-        >
-          <div className="font-semibold" style={{ color: 'var(--amber-text)' }}>
-            يبدو أن جلسة التركيز المفتوحة بقيت تعمل لأكثر من ٣ ساعات — كم دقيقة ركزت فعلاً؟
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              min={1}
-              max={720}
-              value={trimMinutesInput}
-              onChange={(e) => setTrimMinutesInput(e.target.value)}
-              className="w-24 surface-input rounded-xl px-3 py-1.5 tabular-nums"
-            />
-            <span className="text-[var(--text-secondary)]">دقيقة</span>
-            <button
-              type="submit"
-              className="px-3.5 py-1.5 rounded-xl cta-primary font-bold"
-            >
-              تأكيد وحفظ
-            </button>
-          </div>
-        </form>
-      ) : null}
+      {renderForgottenSessionForm()}
 
       {/* Focus Session Controls */}
       <div className="space-y-3">
@@ -1352,61 +1520,14 @@ export function NowFocusMonolith({
             </div>
           </div>
         ) : timedFinished ? (
-          <div
-            className="rounded-2xl p-4 border space-y-3"
-            style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}
-          >
-            <div className="text-xs font-bold" style={{ color: 'var(--accent-text)' }}>
-              {getSparkCompleteMessage(focusProfile.coachingTone)}
-            </div>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => void onExtendSession(activeSession.id, { addSeconds: 900 })}
-                className="cta-primary px-4 py-2 rounded-xl font-bold"
-              >
-                واصل +١٥ د
-              </button>
-              <button
-                type="button"
-                onClick={() => void onExtendSession(activeSession.id, { switchToOpen: true })}
-                className="px-3.5 py-2 rounded-xl surface-input font-medium"
-              >
-                وضع مفتوح
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void onFinishSession(activeSession.id, {
-                    status: FocusSessionStatus.COMPLETED,
-                  });
-                  startBreak();
-                }}
-                className="px-3.5 py-2 rounded-xl font-medium"
-                style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
-              >
-                استراحة ٥ د
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void onFinishSession(activeSession.id, {
-                    status: FocusSessionStatus.COMPLETED,
-                  })
-                }
-                className="px-3.5 py-2 rounded-xl surface-card text-[var(--text-secondary)]"
-              >
-                حفظ وإنهاء
-              </button>
-            </div>
-          </div>
+          renderTimedFinishedPanel()
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             {activeSession.status === FocusSessionStatus.ACTIVE ? (
               <button
                 type="button"
                 onClick={() => void onPauseSession(activeSession.id)}
-                className="flex-1 min-w-[170px] py-3.5 px-5 rounded-2xl surface-card text-sm font-bold text-[var(--text-primary)] smooth-t flex items-center justify-center gap-2"
+                className="flex-1 min-w-[170px] min-h-[46px] py-3 px-5 rounded-2xl cta-tonal text-sm font-bold smooth-t flex items-center justify-center gap-2"
               >
                 <Pause className="w-4 h-4" />
                 <span>إيقاف مؤقت</span>
@@ -1415,7 +1536,7 @@ export function NowFocusMonolith({
               <button
                 type="button"
                 onClick={() => void onResumeSession(activeSession.id)}
-                className="flex-1 min-w-[170px] cta-primary py-3.5 px-5 rounded-2xl text-sm font-bold smooth-t flex items-center justify-center gap-2"
+                className="flex-1 min-w-[170px] min-h-[46px] cta-primary py-3 px-5 rounded-2xl text-sm font-bold smooth-t flex items-center justify-center gap-2"
               >
                 <Play className="w-4 h-4" />
                 <span>استئناف التركيز</span>
@@ -1429,8 +1550,7 @@ export function NowFocusMonolith({
                   status: FocusSessionStatus.ENDED_EARLY,
                 })
               }
-              className="py-3.5 px-4 rounded-2xl text-xs font-bold smooth-t flex items-center gap-1.5"
-              style={{ background: 'var(--win-soft)', color: 'var(--win-text)' }}
+              className="min-h-[46px] py-3 px-4 rounded-2xl surface-card hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] smooth-t flex items-center gap-1.5"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>حفظ الدقائق</span>
@@ -1440,11 +1560,11 @@ export function NowFocusMonolith({
               type="button"
               disabled={isTempId(nowTask.id)}
               onClick={() => void onCompleteTask(nowTask.id)}
-              className="py-3.5 px-4 rounded-2xl text-xs font-bold border smooth-t flex items-center gap-1.5 disabled:opacity-40"
+              className="min-h-[46px] py-3 px-4 rounded-2xl text-xs font-bold border smooth-t flex items-center gap-1.5 disabled:opacity-40"
               style={{
-                background: 'var(--win)',
-                borderColor: 'var(--win)',
-                color: 'var(--win-on)',
+                background: 'var(--win-soft)',
+                borderColor: 'var(--win-border)',
+                color: 'var(--win-text)',
               }}
             >
               <Check className="w-3.5 h-3.5" />
@@ -1461,8 +1581,9 @@ export function NowFocusMonolith({
             <button
               type="button"
               disabled={busyAction === 'stuck'}
+              aria-expanded={frictionOpen}
               onClick={() => {
-                setFrictionOpen((v) => !v);
+                setActiveRescue((prev) => (prev === 'friction' ? null : 'friction'));
                 setBreatheSeconds(null);
               }}
               className="min-h-[40px] px-3 py-1.5 rounded-xl smooth-t disabled:opacity-50"
@@ -1476,7 +1597,11 @@ export function NowFocusMonolith({
             <span className="text-[var(--text-muted)] opacity-40">•</span>
             <button
               type="button"
-              onClick={() => setDriftedOpen((v) => !v)}
+              aria-expanded={driftedOpen}
+              onClick={() => {
+                setActiveRescue((prev) => (prev === 'drifted' ? null : 'drifted'));
+                setBreatheSeconds(null);
+              }}
               className="min-h-[40px] px-3 py-1.5 rounded-xl smooth-t"
               style={{
                 background: driftedOpen ? 'var(--amber-soft)' : 'transparent',
@@ -1488,9 +1613,16 @@ export function NowFocusMonolith({
             <span className="text-[var(--text-muted)] opacity-40">•</span>
             <button
               type="button"
+              aria-expanded={savePointOpen}
               onClick={() => {
-                setSavePointOpen((v) => !v);
-                if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
+                setActiveRescue((prev) => {
+                  const next = prev === 'savePoint' ? null : 'savePoint';
+                  if (next === 'savePoint' && !saveNextStep) {
+                    setSaveNextStep(nowTask.entryStep);
+                  }
+                  return next;
+                });
+                setBreatheSeconds(null);
               }}
               className="min-h-[40px] px-3 py-1.5 rounded-xl smooth-t flex items-center gap-1"
               style={{
@@ -1506,6 +1638,7 @@ export function NowFocusMonolith({
           <button
             type="button"
             disabled={isTempNowTask}
+            aria-expanded={close10Open}
             onClick={handleClose10Click}
             className="min-h-[40px] px-3 py-1.5 rounded-xl font-semibold smooth-t disabled:opacity-40"
             style={{
@@ -1521,8 +1654,21 @@ export function NowFocusMonolith({
       {/* 3-Choice Inline Friction Check */}
       {frictionOpen ? (
         <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3 text-xs">
-          <div className="text-[var(--text-secondary)] font-semibold">
-            ما الذي يوقفك الآن؟ (اختر بدون حكم)
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[var(--text-secondary)] font-semibold">
+              ما الذي يوقفك الآن؟ (اختر بدون حكم)
+            </div>
+            <button
+              type="button"
+              aria-label="إغلاق"
+              onClick={() => {
+                setActiveRescue(null);
+                setBreatheSeconds(null);
+              }}
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
@@ -1531,7 +1677,7 @@ export function NowFocusMonolith({
               onClick={async () => {
                 await handleStuckClick();
               }}
-              className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t disabled:opacity-50"
+              className="min-h-[44px] rounded-xl p-3 text-start surface-card hover:border-[var(--accent-border)] space-y-1 smooth-t disabled:opacity-50"
             >
               <div className="font-bold text-[var(--text-primary)]">المهمة كبيرة / يصعب البدء</div>
               <div className="text-xs text-[var(--text-muted)]">تصغير خطوة البداية الآن</div>
@@ -1540,7 +1686,7 @@ export function NowFocusMonolith({
             <button
               type="button"
               onClick={() => setBreatheSeconds(10)}
-              className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t"
+              className="min-h-[44px] rounded-xl p-3 text-start surface-card hover:border-[var(--accent-border)] space-y-1 smooth-t"
             >
               <div className="font-bold text-[var(--text-primary)]">مشتّت / رغبة هروب</div>
               <div className="text-xs text-[var(--text-muted)]">وقفة ١٠ ثوانٍ لكسر الاندفاع</div>
@@ -1549,12 +1695,11 @@ export function NowFocusMonolith({
             <button
               type="button"
               onClick={() => {
-                setFrictionOpen(false);
                 setBreatheSeconds(null);
-                setSavePointOpen(true);
+                setActiveRescue('savePoint');
                 if (!saveNextStep) setSaveNextStep(nowTask.entryStep);
               }}
-              className="rounded-xl p-3 text-start surface-card space-y-1 smooth-t"
+              className="min-h-[44px] rounded-xl p-3 text-start surface-card hover:border-[var(--accent-border)] space-y-1 smooth-t"
             >
               <div className="font-bold text-[var(--text-primary)]">طاقتي منخفضة</div>
               <div className="text-xs text-[var(--text-muted)]">احفظ نقطة عودة بلا ذنب</div>
@@ -1563,8 +1708,8 @@ export function NowFocusMonolith({
 
           {breatheSeconds !== null ? (
             <div
-              className="rounded-2xl p-3.5 border flex flex-wrap items-center justify-between gap-2"
-              style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber-border)' }}
+              className="border-s-2 ps-3.5 py-2.5 pe-3 rounded-e-xl flex flex-wrap items-center justify-between gap-2"
+              style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber)' }}
             >
               <div style={{ color: 'var(--amber-text)' }} className="leading-relaxed">
                 {breatheSeconds > 0
@@ -1575,11 +1720,10 @@ export function NowFocusMonolith({
                 <button
                   type="button"
                   onClick={() => {
-                    setFrictionOpen(false);
                     setBreatheSeconds(null);
-                    setDriftedOpen(true);
+                    setActiveRescue('drifted');
                   }}
-                  className="px-3 py-1.5 rounded-lg surface-input font-semibold"
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg cta-tonal font-semibold"
                 >
                   اركن التشتيت
                 </button>
@@ -1587,7 +1731,11 @@ export function NowFocusMonolith({
                   type="button"
                   disabled={isTempNowTask}
                   onClick={() => void handleStartSparkDirect()}
-                  className="px-3 py-1.5 rounded-lg cta-primary font-bold disabled:opacity-50"
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg font-bold disabled:opacity-50"
+                  style={{
+                    background: 'var(--accent-soft)',
+                    color: 'var(--accent-text)',
+                  }}
                 >
                   ٢ د شرارة
                 </button>
@@ -1599,7 +1747,7 @@ export function NowFocusMonolith({
                 type="button"
                 disabled={isTempNowTask}
                 onClick={() => void handleStartSparkDirect()}
-                className="px-3 py-1.5 rounded-xl font-semibold disabled:opacity-50"
+                className="min-h-[36px] px-3 py-1.5 rounded-xl font-semibold disabled:opacity-50"
                 style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 جرّب ٢ د شرارة فقط
@@ -1621,41 +1769,56 @@ export function NowFocusMonolith({
               const nextStep = saveNextStep.trim() || nowTask.entryStep;
               await onSavePoint(nowTask, recap, nextStep);
               setSaveRecap('');
-              setSavePointOpen(false);
+              setActiveRescue(null);
             } finally {
               setBusyAction(null);
             }
           }}
-          className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5 text-xs"
+          className="pt-4 border-t border-[var(--border-subtle)]"
         >
-          <div className="font-semibold" style={{ color: 'var(--win-text)' }}>
-            حفظ نقطة عودة — توقف بأمان وعد لاحقاً في ثانيتين:
-          </div>
-          <input
-            type="text"
-            aria-label="أين وصلت بالضبط"
-            value={saveRecap}
-            onChange={(e) => setSaveRecap(e.target.value)}
-            placeholder="أين وصلت بالضبط؟"
-            className="w-full surface-input rounded-xl px-3 py-2 text-xs"
-          />
-          <div className="flex items-center gap-2">
+          <div
+            className="border-s-2 ps-3.5 py-1 space-y-2.5 text-xs"
+            style={{ borderColor: 'var(--win)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-semibold" style={{ color: 'var(--win-text)' }}>
+                حفظ نقطة عودة — توقف بأمان وعد لاحقاً في ثانيتين:
+              </div>
+              <button
+                type="button"
+                aria-label="إغلاق"
+                onClick={() => setActiveRescue(null)}
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <input
               type="text"
-              aria-label="أول خطوة دقيقتين عند العودة"
-              value={saveNextStep}
-              onChange={(e) => setSaveNextStep(e.target.value)}
-              placeholder="أول خطوة دقيقتين عند العودة..."
-              className="flex-1 surface-input rounded-xl px-3 py-2 text-xs"
+              aria-label="أين وصلت بالضبط"
+              value={saveRecap}
+              onChange={(e) => setSaveRecap(e.target.value)}
+              placeholder="أين وصلت بالضبط؟"
+              className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2 text-xs"
             />
-            <button
-              type="submit"
-              disabled={busyAction === 'savePoint' || isTempNowTask}
-              className="px-3.5 py-2 rounded-xl font-bold shrink-0 disabled:opacity-50"
-              style={{ background: 'var(--win)', color: 'var(--win-on)' }}
-            >
-              {busyAction === 'savePoint' ? '...' : 'حفظ'}
-            </button>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                aria-label="أول خطوة دقيقتين عند العودة"
+                value={saveNextStep}
+                onChange={(e) => setSaveNextStep(e.target.value)}
+                placeholder="أول خطوة دقيقتين عند العودة..."
+                className="flex-1 min-h-[38px] surface-input rounded-xl px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={busyAction === 'savePoint' || isTempNowTask}
+                className="min-h-[38px] px-4 py-2 rounded-xl font-bold shrink-0 disabled:opacity-50"
+                style={{ background: 'var(--win)', color: 'var(--win-on)' }}
+              >
+                {busyAction === 'savePoint' ? '...' : 'حفظ'}
+              </button>
+            </div>
           </div>
         </form>
       ) : null}
@@ -1664,78 +1827,114 @@ export function NowFocusMonolith({
       {driftedOpen ? (
         <form
           onSubmit={handleDriftedSubmit}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setDriftedOpen(false);
-          }}
-          className="pt-4 border-t border-[var(--border-subtle)] flex items-center gap-2"
+          className="pt-4 border-t border-[var(--border-subtle)]"
         >
-          <input
-            autoFocus
-            type="text"
-            aria-label="ما الذي شد انتباهك"
-            value={distractionText}
-            onChange={(e) => setDistractionText(e.target.value)}
-            placeholder="ما الذي شد انتباهك؟ (اتركه فارغاً واضغط Enter للرجوع فقط)"
-            className="flex-1 surface-input rounded-xl px-3 py-2 text-xs"
-          />
-          <button
-            type="submit"
-            disabled={busyAction === 'drifted'}
-            className="px-3.5 py-2 rounded-xl surface-card text-xs font-semibold text-[var(--text-primary)]"
+          <div
+            className="border-s-2 ps-3.5 py-1 space-y-2 text-xs"
+            style={{ borderColor: 'var(--amber)' }}
           >
-            اركن وارجع
-          </button>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold" style={{ color: 'var(--amber-text)' }}>
+                اركن التشتيت وارجع بهدوء:
+              </span>
+              <button
+                type="button"
+                aria-label="إغلاق"
+                onClick={() => setActiveRescue(null)}
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                autoFocus
+                type="text"
+                aria-label="ما الذي شد انتباهك"
+                value={distractionText}
+                onChange={(e) => setDistractionText(e.target.value)}
+                placeholder="ما الذي شد انتباهك؟ (اتركه فارغاً واضغط Enter للرجوع فقط)"
+                className="flex-1 min-h-[38px] surface-input rounded-xl px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={busyAction === 'drifted'}
+                className="min-h-[38px] px-3.5 py-2 rounded-xl cta-tonal text-xs font-semibold shrink-0 disabled:opacity-50"
+              >
+                اركن وارجع
+              </button>
+            </div>
+          </div>
         </form>
       ) : null}
 
       {/* Progressive Disclosure: Close 10% (3 Rapid Checkboxes) */}
       {close10Open ? (
         <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
-          <div className="text-xs font-semibold text-[var(--text-secondary)]">
-            ٣ خطوات سريعة لإقفال المهمة وإغلاق الملف:
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-[var(--text-secondary)]">
+              ٣ خطوات سريعة لإقفال المهمة وإغلاق الملف:
+            </div>
+            <button
+              type="button"
+              aria-label="إغلاق"
+              onClick={() => setActiveRescue(null)}
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] smooth-t"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <div className="space-y-1.5">
-            {wrapUpSteps.map((step) => (
-              <button
-                key={step.id}
-                type="button"
-                onClick={() => onToggleMicroStep(nowTask.id, step.id, !step.isDone)}
-                className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-[var(--bg-card)] text-start smooth-t"
-              >
-                <span
-                  className={`w-5 h-5 rounded-md flex items-center justify-center border smooth-t text-xs font-bold shrink-0 ${
-                    step.isDone ? 'check-pop' : ''
-                  }`}
-                  style={{
-                    background: step.isDone ? 'var(--win)' : 'transparent',
-                    borderColor: step.isDone ? 'var(--win)' : 'var(--border-strong)',
-                    color: step.isDone ? 'var(--win-on)' : 'inherit',
-                  }}
+          {busyAction === 'close10' && wrapUpSteps.length === 0 ? (
+            <div className="py-3 text-xs text-[var(--text-muted)]">
+              جاري تجهيز ٣ خطوات سريعة لإقفال المهمة...
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {wrapUpSteps.map((step) => (
+                <button
+                  key={step.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={step.isDone}
+                  onClick={() => onToggleMicroStep(nowTask.id, step.id, !step.isDone)}
+                  className="w-full min-h-[44px] flex items-center gap-3 p-2.5 rounded-xl hover:bg-[var(--bg-card)] text-start smooth-t"
                 >
-                  {step.isDone ? <Check className="w-3.5 h-3.5" /> : null}
-                </span>
-                <span
-                  className={`text-sm ${
-                    step.isDone
-                      ? 'line-through text-[var(--text-muted)]'
-                      : 'text-[var(--text-primary)]'
-                  }`}
-                >
-                  {step.label}
-                </span>
-              </button>
-            ))}
-          </div>
+                  <span
+                    className={`w-5 h-5 rounded-md flex items-center justify-center border smooth-t text-xs font-bold shrink-0 ${
+                      step.isDone ? 'check-pop' : ''
+                    }`}
+                    style={{
+                      background: step.isDone ? 'var(--win)' : 'transparent',
+                      borderColor: step.isDone ? 'var(--win)' : 'var(--border-strong)',
+                      color: step.isDone ? 'var(--win-on)' : 'inherit',
+                    }}
+                  >
+                    {step.isDone ? <Check className="w-3.5 h-3.5" /> : null}
+                  </span>
+                  <span
+                    className={`text-sm ${
+                      step.isDone
+                        ? 'line-through text-[var(--text-muted)]'
+                        : 'text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {step.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <button
             type="button"
             onClick={() => onCompleteTask(nowTask.id)}
-            className={`w-full py-2.5 rounded-xl text-xs font-bold smooth-t ${
+            className={`w-full min-h-[42px] py-2.5 rounded-xl text-xs font-bold border smooth-t ${
               allWrapUpDone ? 'check-pop' : ''
             }`}
             style={{
-              background: allWrapUpDone ? 'var(--win)' : 'var(--bg-card)',
-              color: allWrapUpDone ? 'var(--win-on)' : 'var(--text-primary)',
+              background: allWrapUpDone ? 'var(--win)' : 'var(--win-soft)',
+              borderColor: allWrapUpDone ? 'var(--win)' : 'var(--win-border)',
+              color: allWrapUpDone ? 'var(--win-on)' : 'var(--win-text)',
             }}
           >
             {allWrapUpDone

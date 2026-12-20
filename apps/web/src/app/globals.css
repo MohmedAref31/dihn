@@ -180,7 +180,7 @@ body {
 .focus-monolith-active,
 .surface-monolith-active {
   border-color: var(--accent-border);
-  box-shadow: 0 28px 72px -26px var(--accent-shadow), var(--monolith-shadow);
+  box-shadow: 0 0 0 1px var(--accent-soft), var(--monolith-shadow);
 }
 
 .safety-rail,
