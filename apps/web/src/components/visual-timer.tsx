@@ -13,6 +13,8 @@ interface Props {
   label?: string;
   onTogglePlayPause?: () => void;
   onQuickExtend?: (seconds: number) => void;
+  canDecrease?: boolean;
+  isAnchored?: boolean;
   disabled?: boolean;
 }
 
@@ -57,6 +59,8 @@ export function VisualTimer({
   label,
   onTogglePlayPause,
   onQuickExtend,
+  canDecrease = true,
+  isAnchored = false,
   disabled = false,
 }: Props) {
   const clamped = Math.max(0, Math.min(1, progressRatio));
@@ -92,15 +96,32 @@ export function VisualTimer({
   const showQuickExtend =
     status === 'active' && !isBreak && !isCountUp && Boolean(onQuickExtend);
 
+  const adjustHintSuffix = isAnchored
+    ? ' (سيحوّل الجلسة لمؤقت يدوي)'
+    : '';
+
   const extendChip = showQuickExtend ? (
-    <button
-      type="button"
-      onClick={() => onQuickExtend?.(300)}
-      title="إضافة 5 دقائق للجلسة الحالية"
-      className="pressable min-h-[32px] px-2.5 py-1 rounded-lg surface-card hover:border-[var(--accent-border)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums shrink-0"
-    >
-      +٥ د
-    </button>
+    <div className="inline-flex items-center gap-1 shrink-0">
+      <button
+        type="button"
+        disabled={!canDecrease}
+        onClick={() => onQuickExtend?.(-300)}
+        aria-label={`إنقاص 5 دقائق${adjustHintSuffix}`}
+        title={`إنقاص 5 دقائق من الجلسة الحالية${adjustHintSuffix}`}
+        className="pressable min-h-[34px] min-w-[44px] px-2 py-1 rounded-lg surface-card hover:border-[var(--accent-border)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums disabled:opacity-35 disabled:pointer-events-none smooth-t"
+      >
+        -٥ د
+      </button>
+      <button
+        type="button"
+        onClick={() => onQuickExtend?.(300)}
+        aria-label={`إضافة 5 دقائق${adjustHintSuffix}`}
+        title={`إضافة 5 دقائق للجلسة الحالية${adjustHintSuffix}`}
+        className="pressable min-h-[34px] min-w-[44px] px-2 py-1 rounded-lg surface-card hover:border-[var(--accent-border)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums smooth-t"
+      >
+        +٥ د
+      </button>
+    </div>
   ) : null;
 
   const compactToggle = onTogglePlayPause ? (

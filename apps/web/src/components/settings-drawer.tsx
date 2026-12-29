@@ -2,9 +2,21 @@
 
 import {
   AiKeyStatusDto,
+  AiKeyTestResultDto,
   AiProviderName,
   CoachingTone,
+  computeNextPrayerAnchor,
+  findPrayerCityByKey,
   FocusProfileDto,
+  inferDefaultPrayerLocationFromTimezone,
+  MAX_DEFAULT_FOCUS_MINUTES,
+  MAX_SPOTLIGHT_GOALS_CAP,
+  MIN_DEFAULT_FOCUS_MINUTES,
+  MIN_SPOTLIGHT_GOALS_CAP,
+  PRAYER_BUFFER_OPTIONS,
+  PRAYER_CALC_METHOD_LABELS_AR,
+  PRAYER_CITIES,
+  PrayerCalcMethod,
   SensoryTheme,
   SoundscapeType,
   VisualTimerStyle,
@@ -13,9 +25,13 @@ import {
 import {
   AlertCircle,
   Bell,
+  CheckCircle2,
   Coffee,
+  Compass,
   KeyRound,
+  LocateFixed,
   LogOut,
+  Minus,
   Plus,
   RotateCcw,
   Settings,
@@ -23,7 +39,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { getBrowserTimeZone } from '../lib/api-client';
 import { requestBrowserNotificationPermission } from '../lib/nudges';
 import { SOUNDSCAPE_LABELS } from '../lib/soundscape-engine';
 import { THEME_OPTIONS } from '../lib/theme-engine';
@@ -38,6 +55,7 @@ interface Props {
   onUpdateProfile: (patch: Partial<FocusProfileDto>) => Promise<void>;
   onRerunOnboarding: () => void;
   onSaveKey: (provider: AiProviderName, apiKey: string) => Promise<void>;
+  onTestKey: (provider: AiProviderName) => Promise<AiKeyTestResultDto>;
   onDeleteKey: (provider: AiProviderName) => Promise<void>;
   onLogout: () => void;
 }
@@ -52,14 +70,14 @@ const PROVIDER_META: Array<{
   {
     provider: 'gemini',
     label: 'Google Gemini',
-    hint: 'الأفضل للتفريغ العربي والرسائل الصوتية.',
+    hint: 'الأفضل للتفريغ العربي وتحويل الرسائل الصوتية لنص.',
     url: 'https://aistudio.google.com/apikey',
     urlLabel: 'مفتاح مجاني من AI Studio',
   },
   {
     provider: 'groq',
-    label: 'Groq (Llama)',
-    hint: 'سريع جداً ومجاني كمساعد احتياطي للترتيب.',
+    label: 'Groq (Llama + Whisper)',
+    hint: 'سريع جداً ومجاني للترتيب وتحويل الصوت عبر Whisper كبديل احتياطي.',
     url: 'https://console.groq.com/keys',
     urlLabel: 'مفتاح مجاني من Groq',
   },
@@ -72,6 +90,8 @@ const PROVIDER_META: Array<{
   },
 ];
 
+const QUICK_DEFAULT_MINUTES = [2, 15, 25, 45] as const;
+
 export function SettingsDrawer({
   open,
   profile,
@@ -82,19 +102,78 @@ export function SettingsDrawer({
   onUpdateProfile,
   onRerunOnboarding,
   onSaveKey,
+  onTestKey,
   onDeleteKey,
   onLogout,
 }: Props) {
   const [tab, setTab] = useState<'profile' | 'dopamine' | 'ai'>('profile');
   const [newBreakItem, setNewBreakItem] = useState('');
+  const [defaultMinutesDraft, setDefaultMinutesDraft] = useState(
+    String(profile.defaultFocusMinutes),
+  );
+  const [locatingGps, setLocatingGps] = useState(false);
   const [inputs, setInputs] = useState<Record<AiProviderName, string>>({
     gemini: '',
     groq: '',
     openrouter: '',
   });
   const [busyProvider, setBusyProvider] = useState<AiProviderName | null>(null);
+  const [testingProvider, setTestingProvider] = useState<AiProviderName | null>(null);
+  const [testResults, setTestResults] = useState<
+    Partial<Record<AiProviderName, AiKeyTestResultDto>>
+  >({});
   const [confirmDeleteProvider, setConfirmDeleteProvider] = useState<AiProviderName | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDefaultMinutesDraft(String(profile.defaultFocusMinutes));
+  }, [profile.defaultFocusMinutes]);
+
+  const effectivePrayerLocation = useMemo(() => {
+    const savedCity = findPrayerCityByKey(profile.prayerCityKey);
+    if (
+      profile.prayerLat !== null &&
+      profile.prayerLng !== null &&
+      profile.prayerCalcMethod !== null
+    ) {
+      return {
+        cityKey: profile.prayerCityKey ?? '',
+        lat: profile.prayerLat,
+        lng: profile.prayerLng,
+        method: profile.prayerCalcMethod,
+        labelAr: savedCity?.labelAr ?? `موقع مخصص (${profile.prayerLat.toFixed(2)}, ${profile.prayerLng.toFixed(2)})`,
+        isInferred: false,
+      };
+    }
+    const inferred = inferDefaultPrayerLocationFromTimezone(getBrowserTimeZone());
+    return {
+      cityKey: inferred.key,
+      lat: inferred.lat,
+      lng: inferred.lng,
+      method: inferred.method,
+      labelAr: inferred.labelAr,
+      isInferred: true,
+    };
+  }, [
+    profile.prayerCityKey,
+    profile.prayerLat,
+    profile.prayerLng,
+    profile.prayerCalcMethod,
+  ]);
+
+  const nextPrayerPreview = useMemo(() => {
+    if (!profile.prayerPresetEnabled) return null;
+    return computeNextPrayerAnchor(new Date(), {
+      lat: effectivePrayerLocation.lat,
+      lng: effectivePrayerLocation.lng,
+      method: effectivePrayerLocation.method,
+      bufferMinutes: profile.prayerBufferMinutes,
+    });
+  }, [
+    profile.prayerPresetEnabled,
+    profile.prayerBufferMinutes,
+    effectivePrayerLocation,
+  ]);
 
   useEffect(() => {
     if (!open) {
@@ -160,10 +239,37 @@ export function SettingsDrawer({
     try {
       await onSaveKey(provider, raw);
       setInputs((prev) => ({ ...prev, [provider]: '' }));
+      setTestResults((prev) => {
+        const next = { ...prev };
+        delete next[provider];
+        return next;
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ المفتاح.');
     } finally {
       setBusyProvider(null);
+    }
+  };
+
+  const handleTestKey = async (provider: AiProviderName) => {
+    setTestingProvider(provider);
+    setErrorMsg(null);
+    try {
+      const result = await onTestKey(provider);
+      setTestResults((prev) => ({ ...prev, [provider]: result }));
+    } catch (err) {
+      setTestResults((prev) => ({
+        ...prev,
+        [provider]: {
+          provider,
+          ok: false,
+          status: 'error',
+          message: err instanceof Error ? err.message : 'تعذر اختبار المفتاح.',
+          modelUsed: null,
+        },
+      }));
+    } finally {
+      setTestingProvider(null);
     }
   };
 
@@ -172,11 +278,65 @@ export function SettingsDrawer({
     setErrorMsg(null);
     try {
       await onDeleteKey(provider);
+      setTestResults((prev) => {
+        const next = { ...prev };
+        delete next[provider];
+        return next;
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف المفتاح.');
     } finally {
       setBusyProvider(null);
     }
+  };
+
+  const commitDefaultMinutes = async (raw: number) => {
+    const clamped = Math.min(
+      MAX_DEFAULT_FOCUS_MINUTES,
+      Math.max(MIN_DEFAULT_FOCUS_MINUTES, Math.round(raw)),
+    );
+    setDefaultMinutesDraft(String(clamped));
+    if (clamped !== profile.defaultFocusMinutes) {
+      await onUpdateProfile({ defaultFocusMinutes: clamped });
+    }
+  };
+
+  const handleSelectCity = async (cityKey: string) => {
+    const city = findPrayerCityByKey(cityKey);
+    if (!city) return;
+    await onUpdateProfile({
+      prayerCityKey: city.key,
+      prayerLat: city.lat,
+      prayerLng: city.lng,
+      prayerCalcMethod: city.method,
+    });
+  };
+
+  const handleDetectGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setErrorMsg('المتصفح لا يدعم تحديد الموقع تلقائياً. اختر مدينتك من القائمة.');
+      return;
+    }
+    setLocatingGps(true);
+    setErrorMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(4));
+        const lng = Number(pos.coords.longitude.toFixed(4));
+        void onUpdateProfile({
+          prayerCityKey: null,
+          prayerLat: lat,
+          prayerLng: lng,
+          prayerCalcMethod:
+            profile.prayerCalcMethod ?? effectivePrayerLocation.method,
+        }).finally(() => setLocatingGps(false));
+      },
+      () => {
+        setLocatingGps(false);
+        setErrorMsg('تعذر الحصول على الموقع. تأكد من صلاحية الموقع أو اختر مدينتك يدوياً.');
+      },
+      { timeout: 10000, maximumAge: 600_000 },
+    );
   };
 
   return (
@@ -412,143 +572,377 @@ export function SettingsDrawer({
             </div>
 
             {/* Focus Defaults & Safe Caps */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label htmlFor="settings-default-minutes" className="block text-[var(--text-secondary)] font-semibold">
-                  مدة الجلسة الافتراضية
-                </label>
-                <select
-                  id="settings-default-minutes"
-                  value={profile.defaultFocusMinutes}
-                  onChange={(e) =>
-                    void onUpdateProfile({ defaultFocusMinutes: Number(e.target.value) })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label
+                  htmlFor="settings-default-minutes"
+                  className="block text-[var(--text-secondary)] font-semibold"
                 >
-                  <option value={2}>٢ د (شرارة)</option>
-                  <option value={15}>١٥ دقيقة</option>
-                  <option value={25}>٢٥ دقيقة</option>
-                  <option value={45}>٤٥ دقيقة</option>
-                </select>
+                  مدة الجلسة الافتراضية (١ إلى ١٨٠ دقيقة)
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {QUICK_DEFAULT_MINUTES.map((mins) => {
+                    const active = profile.defaultFocusMinutes === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => void commitDefaultMinutes(mins)}
+                        className="pressable min-h-[36px] px-3 py-1 rounded-xl border text-xs font-medium smooth-t tabular-nums"
+                        style={{
+                          background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                          borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+                          color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {mins === 2 ? '٢ د شرارة' : `${mins} د`}
+                      </button>
+                    );
+                  })}
+                  <div className="inline-flex items-center gap-1.5 ms-auto">
+                    <input
+                      id="settings-default-minutes"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_DEFAULT_FOCUS_MINUTES}
+                      max={MAX_DEFAULT_FOCUS_MINUTES}
+                      value={defaultMinutesDraft}
+                      onChange={(e) => setDefaultMinutesDraft(e.target.value)}
+                      onBlur={() => {
+                        const parsed = Number(defaultMinutesDraft);
+                        void commitDefaultMinutes(
+                          Number.isFinite(parsed) && parsed > 0
+                            ? parsed
+                            : profile.defaultFocusMinutes,
+                        );
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const parsed = Number(defaultMinutesDraft);
+                          void commitDefaultMinutes(
+                            Number.isFinite(parsed) && parsed > 0
+                              ? parsed
+                              : profile.defaultFocusMinutes,
+                          );
+                        }
+                      }}
+                      className="w-20 min-h-[36px] surface-input rounded-xl px-2.5 py-1 text-center font-bold tabular-nums"
+                    />
+                    <span className="text-[var(--text-muted)]">د</span>
+                  </div>
+                </div>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-hyperfocus" className="block text-[var(--text-secondary)] font-semibold">
-                  تنبيه الاستغراق الطويل
-                </label>
-                <select
-                  id="settings-hyperfocus"
-                  value={profile.hyperfocusCheckMinutes ?? ''}
-                  onChange={(e) =>
-                    void onUpdateProfile({
-                      hyperfocusCheckMinutes: e.target.value
-                        ? Number(e.target.value)
-                        : null,
-                    })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
-                >
-                  <option value="45">بعد ٤٥ دقيقة</option>
-                  <option value="60">بعد ٦٠ دقيقة</option>
-                  <option value="">إيقاف</option>
-                </select>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="settings-hyperfocus" className="block text-[var(--text-secondary)] font-semibold">
+                    تنبيه الاستغراق الطويل
+                  </label>
+                  <select
+                    id="settings-hyperfocus"
+                    value={profile.hyperfocusCheckMinutes ?? ''}
+                    onChange={(e) =>
+                      void onUpdateProfile({
+                        hyperfocusCheckMinutes: e.target.value
+                          ? Number(e.target.value)
+                          : null,
+                      })
+                    }
+                    className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                  >
+                    <option value="45">بعد ٤٥ دقيقة</option>
+                    <option value="60">بعد ٦٠ دقيقة</option>
+                    <option value="">إيقاف</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="settings-today-cap" className="block text-[var(--text-secondary)] font-semibold">
+                    حد مهام اليوم (٢ إلى ٤)
+                  </label>
+                  <select
+                    id="settings-today-cap"
+                    value={profile.maxTodayCap}
+                    onChange={(e) =>
+                      void onUpdateProfile({ maxTodayCap: Number(e.target.value) })
+                    }
+                    className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                  >
+                    <option value={2}>٢ مهام (خفيف جداً)</option>
+                    <option value={3}>٣ مهام (موصى به)</option>
+                    <option value={4}>٤ مهام</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="settings-goals-cap" className="block text-[var(--text-secondary)] font-semibold">
+                    حد الأهداف النشطة (١ إلى ١٠)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="تقليل حد الأهداف النشطة"
+                        disabled={profile.maxSpotlightGoals <= MIN_SPOTLIGHT_GOALS_CAP}
+                        onClick={() =>
+                          void onUpdateProfile({
+                            maxSpotlightGoals: Math.max(
+                              MIN_SPOTLIGHT_GOALS_CAP,
+                              profile.maxSpotlightGoals - 1,
+                            ),
+                          })
+                        }
+                        className="pressable min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl surface-card disabled:opacity-35"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        id="settings-goals-cap"
+                        type="number"
+                        inputMode="numeric"
+                        min={MIN_SPOTLIGHT_GOALS_CAP}
+                        max={MAX_SPOTLIGHT_GOALS_CAP}
+                        value={profile.maxSpotlightGoals}
+                        onChange={(e) => {
+                          const parsed = Number(e.target.value);
+                          if (!Number.isFinite(parsed)) return;
+                          const clamped = Math.min(
+                            MAX_SPOTLIGHT_GOALS_CAP,
+                            Math.max(MIN_SPOTLIGHT_GOALS_CAP, Math.round(parsed)),
+                          );
+                          void onUpdateProfile({ maxSpotlightGoals: clamped });
+                        }}
+                        className="w-16 min-h-[38px] surface-input rounded-xl px-2 py-1 text-center font-bold tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        aria-label="زيادة حد الأهداف النشطة"
+                        disabled={profile.maxSpotlightGoals >= MAX_SPOTLIGHT_GOALS_CAP}
+                        onClick={() =>
+                          void onUpdateProfile({
+                            maxSpotlightGoals: Math.min(
+                              MAX_SPOTLIGHT_GOALS_CAP,
+                              profile.maxSpotlightGoals + 1,
+                            ),
+                          })
+                        }
+                        className="pressable min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl surface-card disabled:opacity-35"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {profile.maxSpotlightGoals === 3
+                        ? 'موصى به لتوازن التركيز.'
+                        : profile.maxSpotlightGoals <= 4
+                          ? 'نطاق مريح للذهن.'
+                          : ''}
+                    </span>
+                  </div>
+                  {profile.maxSpotlightGoals > 4 ? (
+                    <p
+                      className="text-xs leading-relaxed pt-0.5"
+                      style={{ color: 'var(--amber-text)' }}
+                    >
+                      وجود أكثر من ٤ أهداف نشطة معاً قد يزيد التشتت، ويُوصى بـ ٣ أهداف في دائرة التركيز.
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="settings-workweek" className="block text-[var(--text-secondary)] font-semibold">
+                    أيام العمل المتكررة
+                  </label>
+                  <select
+                    id="settings-workweek"
+                    value={profile.workweekPreset}
+                    onChange={(e) =>
+                      void onUpdateProfile({
+                        workweekPreset: e.target.value as WorkweekPreset,
+                      })
+                    }
+                    className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                  >
+                    <option value={WorkweekPreset.SUN_THU}>الأحد إلى الخميس</option>
+                    <option value={WorkweekPreset.MON_FRI}>الإثنين إلى الجمعة</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="settings-logical-day" className="block text-[var(--text-secondary)] font-semibold">
+                    بداية اليوم المنطقي
+                  </label>
+                  <select
+                    id="settings-logical-day"
+                    value={profile.logicalDayStartHour}
+                    onChange={(e) =>
+                      void onUpdateProfile({
+                        logicalDayStartHour: Number(e.target.value),
+                      })
+                    }
+                    className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                  >
+                    {[2, 3, 4, 5, 6].map((h) => (
+                      <option key={h} value={h}>
+                        {h}:٠٠ ص
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-[var(--text-muted)] leading-snug">
+                    تُحسب المهام السابقة بعد هذه الساعة حتى لا يُسجّل السهر كتأخير.
+                  </p>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="settings-evening-hour" className="block text-[var(--text-secondary)] font-semibold">
+                    بداية تذكير المساء
+                  </label>
+                  <select
+                    id="settings-evening-hour"
+                    value={profile.eveningWindDownHour}
+                    onChange={(e) =>
+                      void onUpdateProfile({
+                        eveningWindDownHour: Number(e.target.value),
+                      })
+                    }
+                    className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                  >
+                    {[18, 19, 20, 21, 22].map((h) => (
+                      <option key={h} value={h}>
+                        {h - 12}:٠٠ م
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-today-cap" className="block text-[var(--text-secondary)] font-semibold">
-                  حد مهام اليوم (٢ إلى ٤)
+            </div>
+
+            {/* Prayer Anchor Settings */}
+            <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-[var(--text-secondary)]">
+                  <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--win-text)' }} />
+                  <span>مواقيت الصلاة (مؤقت حتى الصلاة القادمة)</span>
+                </div>
+                <label className="inline-flex items-center gap-2 cursor-pointer shrink-0">
+                  <span className="sr-only">تفعيل خيار حتى الصلاة القادمة</span>
+                  <input
+                    type="checkbox"
+                    checked={profile.prayerPresetEnabled}
+                    onChange={(e) =>
+                      void onUpdateProfile({ prayerPresetEnabled: e.target.checked })
+                    }
+                  />
                 </label>
-                <select
-                  id="settings-today-cap"
-                  value={profile.maxTodayCap}
-                  onChange={(e) =>
-                    void onUpdateProfile({ maxTodayCap: Number(e.target.value) })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
-                >
-                  <option value={2}>٢ مهام (خفيف جداً)</option>
-                  <option value={3}>٣ مهام (موصى به)</option>
-                  <option value={4}>٤ مهام</option>
-                </select>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-goals-cap" className="block text-[var(--text-secondary)] font-semibold">
-                  حد الأهداف النشطة (٢ إلى ٤)
-                </label>
-                <select
-                  id="settings-goals-cap"
-                  value={profile.maxSpotlightGoals}
-                  onChange={(e) =>
-                    void onUpdateProfile({ maxSpotlightGoals: Number(e.target.value) })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
-                >
-                  <option value={2}>٢ أهداف</option>
-                  <option value={3}>٣ أهداف (موصى به)</option>
-                  <option value={4}>٤ أهداف</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-workweek" className="block text-[var(--text-secondary)] font-semibold">
-                  أيام العمل المتكررة
-                </label>
-                <select
-                  id="settings-workweek"
-                  value={profile.workweekPreset}
-                  onChange={(e) =>
-                    void onUpdateProfile({
-                      workweekPreset: e.target.value as WorkweekPreset,
-                    })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
-                >
-                  <option value={WorkweekPreset.SUN_THU}>الأحد إلى الخميس</option>
-                  <option value={WorkweekPreset.MON_FRI}>الإثنين إلى الجمعة</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-logical-day" className="block text-[var(--text-secondary)] font-semibold">
-                  بداية اليوم المنطقي
-                </label>
-                <select
-                  id="settings-logical-day"
-                  value={profile.logicalDayStartHour}
-                  onChange={(e) =>
-                    void onUpdateProfile({
-                      logicalDayStartHour: Number(e.target.value),
-                    })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
-                >
-                  {[2, 3, 4, 5, 6].map((h) => (
-                    <option key={h} value={h}>
-                      {h}:٠٠ ص
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-[var(--text-muted)] leading-snug">
-                  تُحسب المهام السابقة بعد هذه الساعة حتى لا يُسجّل السهر كتأخير.
+
+              {profile.prayerPresetEnabled ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label htmlFor="settings-prayer-city" className="block text-[var(--text-muted)]">
+                        المدينة
+                      </label>
+                      <select
+                        id="settings-prayer-city"
+                        value={effectivePrayerLocation.cityKey}
+                        onChange={(e) => void handleSelectCity(e.target.value)}
+                        className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                      >
+                        {!effectivePrayerLocation.cityKey ? (
+                          <option value="">{effectivePrayerLocation.labelAr}</option>
+                        ) : null}
+                        {PRAYER_CITIES.map((city) => (
+                          <option key={city.key} value={city.key}>
+                            {city.labelAr} ({city.countryAr})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="settings-prayer-method" className="block text-[var(--text-muted)]">
+                        طريقة الحساب
+                      </label>
+                      <select
+                        id="settings-prayer-method"
+                        value={effectivePrayerLocation.method}
+                        onChange={(e) =>
+                          void onUpdateProfile({
+                            prayerLat: effectivePrayerLocation.lat,
+                            prayerLng: effectivePrayerLocation.lng,
+                            prayerCalcMethod: e.target.value as PrayerCalcMethod,
+                          })
+                        }
+                        className="w-full min-h-[38px] surface-input rounded-xl px-3 py-2"
+                      >
+                        {(Object.keys(PRAYER_CALC_METHOD_LABELS_AR) as PrayerCalcMethod[]).map(
+                          (m) => (
+                            <option key={m} value={m}>
+                              {PRAYER_CALC_METHOD_LABELS_AR[m]}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="text-[var(--text-muted)]">هامش التهيؤ قبل الأذان:</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PRAYER_BUFFER_OPTIONS.map((mins) => {
+                          const active = profile.prayerBufferMinutes === mins;
+                          return (
+                            <button
+                              key={mins}
+                              type="button"
+                              onClick={() =>
+                                void onUpdateProfile({ prayerBufferMinutes: mins })
+                              }
+                              className="pressable min-h-[34px] px-2.5 py-1 rounded-xl border text-xs font-medium smooth-t tabular-nums"
+                              style={{
+                                background: active ? 'var(--win-soft)' : 'var(--bg-card)',
+                                borderColor: active ? 'var(--win-border)' : 'var(--border-subtle)',
+                                color: active ? 'var(--win-text)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {mins === 0 ? 'بدون' : `${mins} د`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={locatingGps}
+                      onClick={handleDetectGps}
+                      className="pressable min-h-[38px] px-3 py-1.5 rounded-xl surface-card hover:border-[var(--win-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <LocateFixed className="w-3.5 h-3.5" style={{ color: 'var(--win-text)' }} />
+                      <span>{locatingGps ? 'جاري التحديد...' : 'تحديد موقعي'}</span>
+                    </button>
+                  </div>
+
+                  {nextPrayerPreview ? (
+                    <p
+                      className="text-xs leading-relaxed"
+                      style={{ color: 'var(--win-text)' }}
+                    >
+                      الصلاة القادمة: <strong>{nextPrayerPreview.prayerNameAr}</strong> خلال{' '}
+                      <span className="tabular-nums">{nextPrayerPreview.remainingMinutes}</span> د
+                      {nextPrayerPreview.bufferMinutes > 0
+                        ? ` (بعد احتساب ${nextPrayerPreview.bufferMinutes} د للتهيؤ)`
+                        : ''}{' '}
+                      في {effectivePrayerLocation.labelAr}
+                      {effectivePrayerLocation.isInferred ? ' (افتراضي حسب توقيتك).' : '.'}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">
+                  الميزة مخفية من المؤقت حالياً. يمكنك تفعيلها في أي وقت.
                 </p>
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-evening-hour" className="block text-[var(--text-secondary)] font-semibold">
-                  بداية تذكير المساء
-                </label>
-                <select
-                  id="settings-evening-hour"
-                  value={profile.eveningWindDownHour}
-                  onChange={(e) =>
-                    void onUpdateProfile({
-                      eveningWindDownHour: Number(e.target.value),
-                    })
-                  }
-                  className="w-full surface-input rounded-xl px-3 py-2"
-                >
-                  {[18, 19, 20, 21, 22].map((h) => (
-                    <option key={h} value={h}>
-                      {h - 12}:٠٠ م
-                    </option>
-                  ))}
-                </select>
-              </div>
+              )}
             </div>
 
             {/* Browser Notifications & Re-run Onboarding */}
@@ -713,7 +1107,7 @@ export function SettingsDrawer({
                     </a>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="password"
                       aria-label={`مفتاح ${meta.label}`}
@@ -730,30 +1124,72 @@ export function SettingsDrawer({
                           ? 'أدخل مفتاحاً جديداً لاستبدال الحالي'
                           : 'ألصق مفتاح API هنا...'
                       }
-                      className="flex-1 surface-input rounded-xl px-3 py-1.5 text-xs"
+                      className="flex-1 min-w-[180px] min-h-[38px] surface-input rounded-xl px-3 py-1.5 text-xs"
                     />
+                    <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="submit"
                       disabled={busy || !inputs[meta.provider].trim()}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl cta-primary disabled:opacity-45 text-xs font-semibold shrink-0"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl cta-primary disabled:opacity-45 text-xs font-semibold shrink-0"
                     >
                       {busy ? '...' : 'حفظ'}
                     </button>
                     {configured ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirmDeleteProvider((prev) =>
-                            prev === meta.provider ? null : meta.provider,
-                          )
-                        }
-                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] hover:text-[var(--danger-text)] shrink-0"
-                      >
-                        حذف
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy || testingProvider === meta.provider}
+                          onClick={() => void handleTestKey(meta.provider)}
+                          className="min-h-[38px] px-2.5 py-1.5 rounded-xl surface-card hover:border-[var(--accent-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 disabled:opacity-45"
+                        >
+                          {testingProvider === meta.provider ? '...' : 'اختبار المفتاح'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setConfirmDeleteProvider((prev) =>
+                              prev === meta.provider ? null : meta.provider,
+                            )
+                          }
+                          className="min-h-[38px] px-2.5 py-1.5 rounded-xl surface-card text-xs text-[var(--text-secondary)] hover:text-[var(--danger-text)] shrink-0"
+                        >
+                          حذف
+                        </button>
+                      </>
                     ) : null}
+                    </div>
                   </div>
+                  {testResults[meta.provider] ? (
+                    <div
+                      role="status"
+                      className="rounded-xl px-3 py-2 text-xs flex items-center gap-2 border"
+                      style={{
+                        background: testResults[meta.provider]!.ok
+                          ? 'var(--win-soft)'
+                          : testResults[meta.provider]!.status === 'rate_limited'
+                            ? 'var(--amber-soft)'
+                            : 'var(--danger-soft)',
+                        borderColor: testResults[meta.provider]!.ok
+                          ? 'var(--win-border)'
+                          : testResults[meta.provider]!.status === 'rate_limited'
+                            ? 'var(--amber-border)'
+                            : 'var(--danger-border)',
+                        color: testResults[meta.provider]!.ok
+                          ? 'var(--win-text)'
+                          : testResults[meta.provider]!.status === 'rate_limited'
+                            ? 'var(--amber-text)'
+                            : 'var(--danger-text)',
+                      }}
+                    >
+                      {testResults[meta.provider]!.ok ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{testResults[meta.provider]!.message}</span>
+                    </div>
+                  ) : null}
                   {confirmDeleteProvider === meta.provider ? (
                     <div
                       role="alert"

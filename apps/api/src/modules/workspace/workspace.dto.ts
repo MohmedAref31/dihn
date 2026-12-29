@@ -1,10 +1,13 @@
 import {
   CoachingTone,
   EnergyState,
+  MAX_DEFAULT_FOCUS_MINUTES,
   MAX_FOCUS_CAP,
   MAX_SPOTLIGHT_GOALS_CAP,
+  MIN_DEFAULT_FOCUS_MINUTES,
   MIN_FOCUS_CAP,
   MIN_SPOTLIGHT_GOALS_CAP,
+  PrayerCalcMethod,
   SensoryTheme,
   SoundscapeType,
   VisualTimerStyle,
@@ -17,6 +20,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
@@ -49,7 +53,8 @@ export class UpdateFocusProfileDto {
 
   @IsOptional()
   @IsInt()
-  @IsIn([2, 15, 25, 45])
+  @Min(MIN_DEFAULT_FOCUS_MINUTES)
+  @Max(MAX_DEFAULT_FOCUS_MINUTES)
   defaultFocusMinutes?: number;
 
   @IsOptional()
@@ -105,6 +110,40 @@ export class UpdateFocusProfileDto {
   @IsOptional()
   @IsBoolean()
   onboardingCompleted?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  prayerPresetEnabled?: boolean;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(64)
+  prayerCityKey?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  prayerLat?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  prayerLng?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsEnum(PrayerCalcMethod)
+  prayerCalcMethod?: PrayerCalcMethod | null;
+
+  @IsOptional()
+  @IsInt()
+  @IsIn([0, 5, 10, 15])
+  prayerBufferMinutes?: number;
 }
 
 export class UpdateEnergyDto {

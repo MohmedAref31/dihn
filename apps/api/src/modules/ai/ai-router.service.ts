@@ -1,4 +1,5 @@
 import {
+  AiKeyTestResultDto,
   AiProviderName,
   VoiceTranscriptAiOutput,
   VoiceTranscriptSchema,
@@ -9,6 +10,7 @@ import { z } from 'zod';
 import { AiKeysService } from './ai-keys.service';
 import {
   AI_PROVIDERS,
+  AiAuthError,
   AiProviderAdapter,
   AiRateLimitError,
   AiRoutedResult,
@@ -129,27 +131,48 @@ export class AiRouterService implements AiRouterPort {
     workspaceId?: string,
   ): Promise<AiRoutedResult<VoiceTranscriptAiOutput>> {
     const byName = new Map(this.providers.map((p) => [p.name.toLowerCase(), p]));
-    const userKeys =
+    const diagnostics =
       workspaceId && this.aiKeysService
-        ? await this.aiKeysService.getDecryptedKeys(workspaceId)
-        : undefined;
+        ? await this.aiKeysService.getDecryptedKeysWithDiagnostics(workspaceId)
+        : { keys: undefined, failedProviders: [] as AiProviderName[] };
     const scopeKey = workspaceId ?? 'server';
+
+    let hadConfiguredProvider = false;
+    let hadDecryptionFailure = false;
+    let hadCooldown = false;
+    let hadRateLimit = false;
+    let hadAuthError = false;
 
     for (const providerName of this.providerOrder) {
       const adapter = byName.get(providerName);
       if (!adapter || !adapter.transcribeAudioJson) {
         continue;
       }
+      if (
+        adapter.supportsAudioTranscription &&
+        !adapter.supportsAudioTranscription()
+      ) {
+        continue;
+      }
+
+      if (diagnostics.failedProviders.includes(providerName as AiProviderName)) {
+        hadDecryptionFailure = true;
+      }
 
       const resolvedKey = this.resolveExecutionKey(
         adapter,
-        userKeys,
+        diagnostics.keys,
         Boolean(workspaceId),
       );
       if (resolvedKey === null) continue;
 
+      hadConfiguredProvider = true;
+
       const cooldownKey = `${scopeKey}:${adapter.name}`;
-      if (this.isCoolingDown(cooldownKey)) continue;
+      if (this.isCoolingDown(cooldownKey)) {
+        hadCooldown = true;
+        continue;
+      }
 
       try {
         const raw = await adapter.transcribeAudioJson(
@@ -164,8 +187,12 @@ export class AiRouterService implements AiRouterPort {
         throw new Error(parsed.reason);
       } catch (err) {
         if (err instanceof AiRateLimitError) {
+          hadRateLimit = true;
           this.cooldownUntil.set(cooldownKey, Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS);
           this.logger.warn(`Rate-limited by ${adapter.name} during audio transcription`);
+        } else if (err instanceof AiAuthError) {
+          hadAuthError = true;
+          this.logger.warn(`Auth failed on ${adapter.name} during audio transcription: ${err.message}`);
         } else {
           this.logger.warn(
             `Audio transcription via ${adapter.name} failed (${err instanceof Error ? err.message : 'unknown'})`,
@@ -174,9 +201,113 @@ export class AiRouterService implements AiRouterPort {
       }
     }
 
+    if (!hadConfiguredProvider) {
+      if (hadDecryptionFailure) {
+        throw new BadRequestException(
+          'تعذر فك تشفير مفتاح الذكاء الاصطناعي المحفوظ. أعد حفظ مفتاح Gemini أو Groq من الإعدادات.',
+        );
+      }
+      throw new BadRequestException(
+        'تحويل الصوت يتطلب إضافة مفتاح Gemini أو Groq في إعدادات مفاتيح الذكاء الاصطناعي.',
+      );
+    }
+
+    if (hadAuthError && !hadRateLimit && !hadCooldown) {
+      throw new BadRequestException(
+        'مفتاح الذكاء الاصطناعي المحفوظ غير صالح أو منتهي الصلاحية. تحقّق منه من إعدادات مفاتيح AI.',
+      );
+    }
+
+    if (hadRateLimit || hadCooldown) {
+      throw new BadRequestException(
+        'تم بلوغ حد الطلبات المؤقت لمزود الصوت. انتظر دقيقة وجرّب مجدداً أو أضف مفتاح Groq/Gemini احتياطي.',
+      );
+    }
+
     throw new BadRequestException(
-      'تحويل الصوت يتطلب إضافة مفتاح Gemini في إعدادات مفاتيح الذكاء الاصطناعي.',
+      'تعذر تحويل الصوت حالياً بسبب خطأ من مزود الذكاء الاصطناعي. جرّب مجدداً أو اختبر المفتاح من الإعدادات.',
     );
+  }
+
+  async testProviderKey(
+    workspaceId: string,
+    rawProvider: string,
+  ): Promise<AiKeyTestResultDto> {
+    const provider = rawProvider.trim().toLowerCase() as AiProviderName;
+    const adapter = this.providers.find((p) => p.name.toLowerCase() === provider);
+    if (!adapter || !adapter.testKey) {
+      return {
+        provider,
+        ok: false,
+        status: 'error',
+        message: 'هذا المزود لا يدعم اختبار المفتاح حالياً.',
+        modelUsed: null,
+      };
+    }
+
+    const diagnostics = this.aiKeysService
+      ? await this.aiKeysService.getDecryptedKeysWithDiagnostics(workspaceId)
+      : { keys: {}, failedProviders: [] as AiProviderName[] };
+    if (diagnostics.failedProviders.includes(provider)) {
+      return {
+        provider,
+        ok: false,
+        status: 'error',
+        message: 'تعذر فك تشفير المفتاح المحفوظ. أعد حفظ المفتاح من جديد.',
+        modelUsed: null,
+      };
+    }
+
+    const userKey = diagnostics.keys[provider]?.trim();
+    if (!userKey) {
+      return {
+        provider,
+        ok: false,
+        status: 'missing',
+        message: 'لا يوجد مفتاح محفوظ لهذا المزود بعد.',
+        modelUsed: null,
+      };
+    }
+
+    try {
+      const res = await adapter.testKey(userKey);
+      return {
+        provider,
+        ok: true,
+        status: 'valid',
+        message: `المفتاح يعمل بنجاح (${res.modelUsed}).`,
+        modelUsed: res.modelUsed,
+      };
+    } catch (err) {
+      if (err instanceof AiAuthError) {
+        return {
+          provider,
+          ok: false,
+          status: 'invalid_key',
+          message: 'المفتاح غير صالح أو لا يملك صلاحية الوصول.',
+          modelUsed: null,
+        };
+      }
+      if (err instanceof AiRateLimitError) {
+        return {
+          provider,
+          ok: false,
+          status: 'rate_limited',
+          message: 'تم بلوغ حد الطلبات المؤقت (429). انتظر دقيقة وجرّب مجدداً.',
+          modelUsed: null,
+        };
+      }
+      this.logger.warn(
+        `Key test failed for ${provider}: ${err instanceof Error ? err.message : 'unknown'}`,
+      );
+      return {
+        provider,
+        ok: false,
+        status: 'error',
+        message: 'تعذر الاتصال بالمزود أو النموذج حالياً. حاول مجدداً.',
+        modelUsed: null,
+      };
+    }
   }
 
   private async invokeWithRepair<TOutput>(

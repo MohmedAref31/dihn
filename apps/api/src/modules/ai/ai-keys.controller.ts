@@ -5,11 +5,13 @@ import {
   Get,
   Headers,
   Param,
+  Post,
   Put,
 } from '@nestjs/common';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { WorkspaceContextService } from '../../common/context/workspace-context.service';
 import { AiKeysService } from './ai-keys.service';
+import { AiRouterService } from './ai-router.service';
 
 export class UpsertAiKeyDto {
   @IsString()
@@ -22,6 +24,7 @@ export class UpsertAiKeyDto {
 export class AiKeysController {
   constructor(
     private readonly aiKeysService: AiKeysService,
+    private readonly aiRouterService: AiRouterService,
     private readonly workspaceContext: WorkspaceContextService,
   ) {}
 
@@ -39,6 +42,15 @@ export class AiKeysController {
   ) {
     const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
     return this.aiKeysService.upsertKey(workspaceId, provider, dto.apiKey);
+  }
+
+  @Post(':provider/test')
+  test(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('provider') provider: string,
+  ) {
+    const { workspaceId } = this.workspaceContext.resolveFromHeaders(headers);
+    return this.aiRouterService.testProviderKey(workspaceId, provider);
   }
 
   @Delete(':provider')

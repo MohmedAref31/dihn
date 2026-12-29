@@ -8,8 +8,16 @@ export const MIN_FOCUS_CAP = 2;
 export const MAX_FOCUS_CAP = 4;
 
 export const SPOTLIGHT_GOALS_CAP = 3;
-export const MIN_SPOTLIGHT_GOALS_CAP = 2;
-export const MAX_SPOTLIGHT_GOALS_CAP = 4;
+export const MIN_SPOTLIGHT_GOALS_CAP = 1;
+export const MAX_SPOTLIGHT_GOALS_CAP = 10;
+
+export const MIN_FOCUS_SESSION_MINUTES = 1;
+export const MAX_CUSTOM_FOCUS_MINUTES = 240;
+export const MAX_PRAYER_ANCHOR_SECONDS = 43_200; // 12 hours
+export const MIN_DEFAULT_FOCUS_MINUTES = 1;
+export const MAX_DEFAULT_FOCUS_MINUTES = 180;
+export const DEFAULT_PRAYER_BUFFER_MINUTES = 5;
+export const PRAYER_BUFFER_OPTIONS = [0, 5, 10, 15] as const;
 
 export const CHECKPOINT_LEAD_HOURS = 36;
 export const CHECKPOINT_WINDOW_HOURS = 48;
@@ -143,3 +151,18 @@ export enum StaleSweepAction {
   ARCHIVE_TO_MEMORY = 'ARCHIVE_TO_MEMORY',
   LET_GO = 'LET_GO',
 }
+
+export enum PrayerCalcMethod {
+  EGYPTIAN = 'EGYPTIAN',
+  UMM_AL_QURA = 'UMM_AL_QURA',
+  MUSLIM_WORLD_LEAGUE = 'MUSLIM_WORLD_LEAGUE',
+  KARACHI = 'KARACHI',
+  NORTH_AMERICA = 'NORTH_AMERICA',
+  DUBAI = 'DUBAI',
+  KUWAIT = 'KUWAIT',
+  QATAR = 'QATAR',
+  TURKEY = 'TURKEY',
+  SINGAPORE = 'SINGAPORE',
+}
+
+export type ObligatoryPrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';

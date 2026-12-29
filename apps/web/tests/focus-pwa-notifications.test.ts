@@ -35,6 +35,8 @@ function makeSession(overrides: Partial<FocusSessionDto> = {}): FocusSessionDto 
     startedAt: overrides.startedAt ?? '2026-12-20T12:00:00.000Z',
     pausedAt: overrides.pausedAt ?? null,
     endedAt: overrides.endedAt ?? null,
+    targetEndAt: overrides.targetEndAt ?? null,
+    anchorLabel: overrides.anchorLabel ?? null,
     needsDurationConfirm: overrides.needsDurationConfirm ?? false,
   };
 }
@@ -697,4 +699,24 @@ test('Regression: FocusNotificationController skips SW notification for temp ses
     onResumeSession: () => undefined,
   });
   assert.equal(h.shown.length, 1);
+});
+
+test('Prayer Anchor notification shows wall-clock anchor label and remaining minutes', async () => {
+  const nowMs = Date.parse('2026-12-20T12:05:00.000Z');
+  const h = createHarness({ mobile: true, nowMs });
+  await h.controller.sync({
+    session: makeSession({
+      id: 'uuid-prayer-1',
+      plannedSeconds: 1800,
+      targetEndAt: '2026-12-20T12:30:00.000Z',
+      anchorLabel: 'صلاة العصر',
+    }),
+    soundscapePlaying: false,
+    notificationsEnabled: true,
+    onPauseSession: () => undefined,
+    onResumeSession: () => undefined,
+  });
+  assert.equal(h.shown.length, 1);
+  assert.match(h.shown[0].options.body, /صلاة العصر/);
+  assert.match(h.shown[0].options.body, /25 د/);
 });

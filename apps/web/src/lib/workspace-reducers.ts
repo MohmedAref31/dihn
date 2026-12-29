@@ -647,6 +647,8 @@ export function makeOptimisticFocusSession(
     freeSession?: boolean;
     mode: FocusSessionMode;
     plannedSeconds?: number;
+    targetEndAt?: string | null;
+    anchorLabel?: string | null;
   },
   nowIso = new Date().toISOString(),
 ): FocusSessionDto {
@@ -675,6 +677,8 @@ export function makeOptimisticFocusSession(
     startedAt: nowIso,
     pausedAt: null,
     endedAt: null,
+    targetEndAt: payload.targetEndAt ?? null,
+    anchorLabel: payload.anchorLabel ?? null,
     needsDurationConfirm: false,
   };
 }
@@ -734,15 +738,28 @@ export function applyExtendSession(
       ...active,
       mode: FocusSessionMode.OPEN,
       plannedSeconds: null,
+      targetEndAt: null,
+      anchorLabel: null,
       status: FocusSessionStatus.ACTIVE,
       pausedAt: null,
     });
   }
+  const startMs = new Date(active.startedAt).getTime();
+  const elapsed = Math.max(
+    0,
+    Math.floor((nowMs - startMs) / 1000) - active.totalPausedSeconds,
+  );
+  const currentRemaining = active.targetEndAt
+    ? Math.max(0, Math.floor((new Date(active.targetEndAt).getTime() - nowMs) / 1000))
+    : Math.max(0, (active.plannedSeconds ?? 0) - elapsed);
   const add = opts.addSeconds ?? 900;
+  const newRemaining = Math.max(60, currentRemaining + add);
   return applySetActiveSession(base, {
     ...active,
     mode: FocusSessionMode.TIMED,
-    plannedSeconds: (active.plannedSeconds ?? 0) + add,
+    plannedSeconds: Math.min(43_200, elapsed + newRemaining),
+    targetEndAt: null,
+    anchorLabel: null,
     status: FocusSessionStatus.ACTIVE,
     pausedAt: null,
   });

@@ -56,6 +56,8 @@ export function toFocusSessionDto(
     startedAt: session.startedAt.toISOString(),
     pausedAt: session.pausedAt ? session.pausedAt.toISOString() : null,
     endedAt: session.endedAt ? session.endedAt.toISOString() : null,
+    targetEndAt: session.targetEndAt ? session.targetEndAt.toISOString() : null,
+    anchorLabel: session.anchorLabel ?? null,
     needsDurationConfirm,
   };
 }
@@ -87,10 +89,17 @@ export async function finalizeFocusSession(
 
   if (
     options?.overrideMinutes === undefined &&
-    session.plannedSeconds !== null &&
     session.mode !== FocusSessionMode.OPEN
   ) {
-    finalSeconds = Math.min(finalSeconds, session.plannedSeconds);
+    if (session.targetEndAt) {
+      const anchorCap = Math.max(
+        1,
+        Math.floor((session.targetEndAt.getTime() - session.startedAt.getTime()) / 1000),
+      );
+      finalSeconds = Math.min(finalSeconds, anchorCap);
+    } else if (session.plannedSeconds !== null) {
+      finalSeconds = Math.min(finalSeconds, session.plannedSeconds);
+    }
   }
 
   if (finalSeconds < MIN_FOCUS_RECORD_SECONDS) {
@@ -98,11 +107,12 @@ export async function finalizeFocusSession(
     return null;
   }
 
+  const reachedTarget = session.targetEndAt
+    ? now.getTime() >= session.targetEndAt.getTime()
+    : session.plannedSeconds !== null && finalSeconds >= session.plannedSeconds;
   const targetStatus =
     options?.status ??
-    (session.plannedSeconds !== null && finalSeconds >= session.plannedSeconds
-      ? FocusSessionStatus.COMPLETED
-      : FocusSessionStatus.ENDED_EARLY);
+    (reachedTarget ? FocusSessionStatus.COMPLETED : FocusSessionStatus.ENDED_EARLY);
 
   session.actualSeconds = finalSeconds;
   session.status = targetStatus;

@@ -6,6 +6,7 @@ import {
   FocusStatsDto,
   GoalFocusBreakdownDto,
   LOGICAL_DAY_START_HOUR,
+  MAX_PRAYER_ANCHOR_SECONDS,
   TaskBucket,
 } from '@adhd-sec-brain/shared';
 import {
@@ -31,6 +32,7 @@ import {
   StartFocusSessionDto,
 } from './focus.dto';
 import {
+  computeElapsedFocusSeconds,
   finalizeFocusSession,
   toFocusSessionDto,
 } from './focus-session.helper';
@@ -98,11 +100,34 @@ export class FocusSessionsService {
           })
         : null;
 
-      const plannedSeconds =
-        dto.mode === FocusSessionMode.OPEN
-          ? null
-          : dto.plannedSeconds ??
-            (dto.mode === FocusSessionMode.SPARK ? 120 : 1500);
+      let targetEndAt: Date | null = null;
+      let anchorLabel: string | null = null;
+      let plannedSeconds: number | null;
+
+      if (dto.mode === FocusSessionMode.OPEN) {
+        plannedSeconds = null;
+      } else if (dto.targetEndAt && dto.mode === FocusSessionMode.TIMED) {
+        const parsedTarget = new Date(dto.targetEndAt);
+        const secondsAhead = Math.floor(
+          (parsedTarget.getTime() - now.getTime()) / 1000,
+        );
+        if (
+          Number.isNaN(parsedTarget.getTime()) ||
+          secondsAhead < 60 ||
+          secondsAhead > MAX_PRAYER_ANCHOR_SECONDS
+        ) {
+          throw new BadRequestException(
+            'وقت النهاية المحدد يجب أن يكون بعد دقيقة واحدة على الأقل وحتى ١٢ ساعة قادمة.',
+          );
+        }
+        targetEndAt = parsedTarget;
+        anchorLabel = dto.anchorLabel?.trim() || null;
+        plannedSeconds = secondsAhead;
+      } else {
+        plannedSeconds =
+          dto.plannedSeconds ??
+          (dto.mode === FocusSessionMode.SPARK ? 120 : 1500);
+      }
 
       const created = await sessionRepo.save(
         sessionRepo.create({
@@ -117,6 +142,8 @@ export class FocusSessionsService {
           startedAt: now,
           pausedAt: null,
           endedAt: null,
+          targetEndAt,
+          anchorLabel,
         }),
       );
 
@@ -199,10 +226,26 @@ export class FocusSessionsService {
     if (dto.switchToOpen) {
       session.mode = FocusSessionMode.OPEN;
       session.plannedSeconds = null;
+      session.targetEndAt = null;
+      session.anchorLabel = null;
     } else {
-      const addSeconds = dto.addSeconds ?? 900;
+      const elapsed = computeElapsedFocusSeconds(
+        { ...session, status: FocusSessionStatus.ACTIVE } as FocusSessionEntity,
+        now,
+      );
+      const currentRemaining = session.targetEndAt
+        ? Math.max(0, Math.floor((session.targetEndAt.getTime() - now.getTime()) / 1000))
+        : Math.max(0, (session.plannedSeconds ?? 0) - elapsed);
+      const deltaSeconds = dto.addSeconds ?? 900;
+      const newRemaining = Math.max(60, currentRemaining + deltaSeconds);
+
       session.mode = FocusSessionMode.TIMED;
-      session.plannedSeconds = (session.plannedSeconds ?? 0) + addSeconds;
+      session.plannedSeconds = Math.min(
+        MAX_PRAYER_ANCHOR_SECONDS,
+        elapsed + newRemaining,
+      );
+      session.targetEndAt = null;
+      session.anchorLabel = null;
     }
     session.status = FocusSessionStatus.ACTIVE;
     const saved = await this.sessionRepo.save(session);

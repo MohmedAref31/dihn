@@ -9,6 +9,7 @@ import {
   MemoryNoteKind,
   MicroStepKind,
   MorningEnergy,
+  PrayerCalcMethod,
   RecurrenceCadence,
   SensoryTheme,
   SoundscapeType,
@@ -158,6 +159,12 @@ export interface FocusProfileDto {
   dopamineMenu: string[];
   notificationsEnabled: boolean;
   onboardingCompleted: boolean;
+  prayerPresetEnabled: boolean;
+  prayerCityKey: string | null;
+  prayerLat: number | null;
+  prayerLng: number | null;
+  prayerCalcMethod: PrayerCalcMethod | null;
+  prayerBufferMinutes: number;
 }
 
 export interface CockpitBoardDto {
@@ -220,6 +227,8 @@ export interface FocusSessionDto {
   startedAt: string;
   pausedAt: string | null;
   endedAt: string | null;
+  targetEndAt: string | null;
+  anchorLabel: string | null;
   needsDurationConfirm: boolean;
 }
 
@@ -276,4 +285,12 @@ export interface AiKeyStatusDto {
   configured: boolean;
   keyHint: string | null;
   updatedAt: string | null;
+}
+
+export interface AiKeyTestResultDto {
+  provider: AiProviderName;
+  ok: boolean;
+  status: 'valid' | 'missing' | 'invalid_key' | 'rate_limited' | 'error';
+  message: string;
+  modelUsed?: string | null;
 }

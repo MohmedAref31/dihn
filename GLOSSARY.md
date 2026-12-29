@@ -15,7 +15,7 @@ The boundary that owns a user's **Focus Profile**, **Brain Dumps**, **Tasks**, *
 _Avoid_: Tenant, Account, Organization, Profile
 
 **Focus Profile**:
-The bounded set of curated ADHD preferences (**Coaching Persona**, sensory palette, visual timer style, offline soundscape, **Focus Cap**, workweek, and **Dopamine Menu**) belonging to a **Workspace**.
+The bounded set of curated ADHD preferences (**Coaching Persona**, sensory palette, visual timer style, offline soundscape, custom default duration, **Prayer Anchor** location/method/buffer, **Focus Cap**, workweek, and **Dopamine Menu**) belonging to a **Workspace**.
 _Avoid_: Settings Dump, Theme Config, Preferences Table
 
 **Coaching Persona**:
@@ -45,7 +45,7 @@ An ongoing or multi-week **Goal** (such as learning English or reading a book) a
 _Avoid_: Habit, Streak, Resolution, Forever Goal
 
 **Spotlight Goal**:
-One of the active **Goals** (2–4 per **Focus Profile**, default 3) surfaced in the **Workspace** to feed daily **Tasks** without triggering overwhelm.
+One of the active **Goals** (1–10 per **Focus Profile**, default 3, with gentle guidance above 4) surfaced in the **Workspace** to feed daily **Tasks** without triggering overwhelm.
 _Avoid_: Active Project, Top Goal, Pinned Goal
 
 **Paused Goal**:
@@ -153,3 +153,7 @@ _Avoid_: Streak, Burnout Meter, Score
 **Peak Focus Window**:
 The time-of-day window in which the user historically accumulates their highest focused minutes across completed **Focus Sessions**.
 _Avoid_: Prime Time, Productivity Score
+
+**Prayer Anchor**:
+A wall-clock end target attached to a **Focus Session** tied to the next obligatory prayer minus an optional preparation buffer, so pausing tracks actual focused minutes without shifting the session past prayer time.
+_Avoid_: Prayer Timer, Adhan Alarm, Salah Countdown

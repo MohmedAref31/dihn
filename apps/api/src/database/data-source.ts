@@ -22,6 +22,7 @@ import { AddGoalRecurringSteps1700000000004 } from './migrations/1700000000004-A
 import { AddUsersAndAiKeys1700000000005 } from './migrations/1700000000005-AddUsersAndAiKeys';
 import { AddNightBriefsAndCaptureUrl1700000000006 } from './migrations/1700000000006-AddNightBriefsAndCaptureUrl';
 import { AddFocusProfileMemoryVaultAndTaskEnergy1700000000007 } from './migrations/1700000000007-AddFocusProfileMemoryVaultAndTaskEnergy';
+import { AddPrayerProfileAndSessionAnchor1700000000008 } from './migrations/1700000000008-AddPrayerProfileAndSessionAnchor';
 
 function loadRootEnv(): void {
   const candidates = [
@@ -72,6 +73,7 @@ export const DATABASE_MIGRATIONS = [
   AddUsersAndAiKeys1700000000005,
   AddNightBriefsAndCaptureUrl1700000000006,
   AddFocusProfileMemoryVaultAndTaskEnergy1700000000007,
+  AddPrayerProfileAndSessionAnchor1700000000008,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {

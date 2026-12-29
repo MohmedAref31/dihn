@@ -91,18 +91,28 @@ export class AiKeysService {
   async getDecryptedKeys(
     workspaceId: string,
   ): Promise<Partial<Record<AiProviderName, string>>> {
+    const { keys } = await this.getDecryptedKeysWithDiagnostics(workspaceId);
+    return keys;
+  }
+
+  async getDecryptedKeysWithDiagnostics(workspaceId: string): Promise<{
+    keys: Partial<Record<AiProviderName, string>>;
+    failedProviders: AiProviderName[];
+  }> {
     const rows = await this.keyRepo.find({ where: { workspaceId } });
-    if (rows.length === 0) return {};
+    if (rows.length === 0) return { keys: {}, failedProviders: [] };
 
     const secret = this.getEncryptionSecret();
-    const result: Partial<Record<AiProviderName, string>> = {};
+    const keys: Partial<Record<AiProviderName, string>> = {};
+    const failedProviders: AiProviderName[] = [];
     for (const row of rows) {
       try {
         const plain = decryptSecret(row.encryptedKey, secret).trim();
         if (plain) {
-          result[row.provider] = plain;
+          keys[row.provider] = plain;
         }
       } catch (err) {
+        failedProviders.push(row.provider);
         this.logger.warn(
           `Failed to decrypt ${row.provider} key for workspace ${workspaceId}: ${
             err instanceof Error ? err.message : 'unknown'
@@ -110,7 +120,7 @@ export class AiKeysService {
         );
       }
     }
-    return result;
+    return { keys, failedProviders };
   }
 
   private assertValidProvider(rawProvider: string): AiProviderName {

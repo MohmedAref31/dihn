@@ -31,6 +31,8 @@ export interface SwNotificationPayload {
     startedAt: string;
     pausedAt: string | null;
     totalPausedSeconds: number;
+    targetEndAt: string | null;
+    anchorLabel: string | null;
     url: string;
   };
 }
@@ -141,15 +143,37 @@ export function buildFocusNotificationContent(
 
   let body: string;
   if (isPaused) {
-    body = `متوقفة مؤقتاً • أنجزت ${elapsedMins} د`;
+    if (session.targetEndAt && session.anchorLabel) {
+      const remainingSec = Math.max(
+        0,
+        Math.floor((new Date(session.targetEndAt).getTime() - nowMs) / 1000),
+      );
+      const remainingMins = Math.max(0, Math.ceil(remainingSec / 60));
+      body = `متوقفة مؤقتاً • متبقٍ ${remainingMins} د حتى ${session.anchorLabel}`;
+    } else {
+      body = `متوقفة مؤقتاً • أنجزت ${elapsedMins} د`;
+    }
   } else if (isTimed && session.plannedSeconds !== null) {
-    const remainingSec = Math.max(0, session.plannedSeconds - elapsedSec);
+    const remainingSec = session.targetEndAt
+      ? Math.max(
+          0,
+          Math.floor((new Date(session.targetEndAt).getTime() - nowMs) / 1000),
+        )
+      : Math.max(0, session.plannedSeconds - elapsedSec);
     if (remainingSec === 0) {
-      body = 'انتهى الوقت المخطط. افتح ذِهن لإغلاق الجلسة أو المتابعة.';
+      body = session.anchorLabel
+        ? `حان وقت ${session.anchorLabel}. افتح ذِهن لإغلاق الجلسة.`
+        : 'انتهى الوقت المخطط. افتح ذِهن لإغلاق الجلسة أو المتابعة.';
     } else {
       const remainingMins = Math.max(1, Math.ceil(remainingSec / 60));
-      const endLabel = formatArabicClock(nowMs + remainingSec * 1000);
-      body = `متبقٍ ${remainingMins} د • ينتهي ${endLabel}`;
+      const endLabel = formatArabicClock(
+        session.targetEndAt
+          ? new Date(session.targetEndAt).getTime()
+          : nowMs + remainingSec * 1000,
+      );
+      body = session.anchorLabel
+        ? `متبقٍ ${remainingMins} د • حتى ${session.anchorLabel} (${endLabel})`
+        : `متبقٍ ${remainingMins} د • ينتهي ${endLabel}`;
     }
   } else {
     body = `جلسة مفتوحة • مضى ${elapsedMins} د`;
@@ -183,6 +207,8 @@ export function buildFocusNotificationContent(
         startedAt: session.startedAt,
         pausedAt: session.pausedAt,
         totalPausedSeconds: session.totalPausedSeconds,
+        targetEndAt: session.targetEndAt,
+        anchorLabel: session.anchorLabel,
         url: '/?focus=1',
       },
     },
@@ -190,7 +216,7 @@ export function buildFocusNotificationContent(
 }
 
 function getTransitionKey(session: FocusSessionDto): string {
-  return `${session.id}:${session.status}:${session.plannedSeconds ?? 'open'}`;
+  return `${session.id}:${session.status}:${session.plannedSeconds ?? 'open'}:${session.targetEndAt ?? ''}`;
 }
 
 export class FocusNotificationController {
@@ -355,9 +381,27 @@ export class FocusNotificationController {
         session.plannedSeconds > 0
       ) {
         const elapsed = computeElapsedSeconds(session, nowMs);
-        const position = Math.max(0, Math.min(session.plannedSeconds, elapsed));
+        const duration = session.targetEndAt
+          ? Math.max(
+              1,
+              Math.floor(
+                (new Date(session.targetEndAt).getTime() -
+                  new Date(session.startedAt).getTime()) /
+                  1000,
+              ),
+            )
+          : session.plannedSeconds;
+        const position = session.targetEndAt
+          ? Math.max(
+              0,
+              Math.min(
+                duration,
+                Math.floor((nowMs - new Date(session.startedAt).getTime()) / 1000),
+              ),
+            )
+          : Math.max(0, Math.min(duration, elapsed));
         ms.setPositionState({
-          duration: session.plannedSeconds,
+          duration,
           playbackRate: session.status === FocusSessionStatus.PAUSED ? 0 : 1,
           position,
         });

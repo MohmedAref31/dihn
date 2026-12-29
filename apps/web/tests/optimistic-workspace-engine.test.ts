@@ -153,6 +153,12 @@ function makeSnapshot(overrides?: {
       dopamineMenu: [],
       notificationsEnabled: true,
       onboardingCompleted: true,
+      prayerPresetEnabled: true,
+      prayerCityKey: null,
+      prayerLat: null,
+      prayerLng: null,
+      prayerCalcMethod: null,
+      prayerBufferMinutes: 5,
     },
     nowTask: makeTask({ id: 'task-now', bucket: TaskBucket.NOW }),
     todayQueue: [makeTask({ id: 'task-today-1', bucket: TaskBucket.TODAY, sortOrder: 1 })],
@@ -412,6 +418,8 @@ test('Slice 4: temp-ID creates + Focus Session start -> pause -> finish promise 
     startedAt: '2026-12-20T12:00:00.000Z',
     pausedAt: null,
     endedAt: null,
+    targetEndAt: null,
+    anchorLabel: null,
     needsDurationConfirm: false,
   };
   startReq.resolve(realSession);
@@ -485,6 +493,8 @@ test('Slice 5: task completion/deletion/promotion backend parity', () => {
         startedAt: '2026-12-20T12:00:00.000Z',
         pausedAt: null,
         endedAt: null,
+        targetEndAt: null,
+        anchorLabel: null,
         needsDurationConfirm: false,
       },
     },
@@ -693,6 +703,8 @@ test('Regression: serialized session actions execute strictly in order after sta
     startedAt: '2026-12-20T12:00:00.000Z',
     pausedAt: null,
     endedAt: null,
+    targetEndAt: null,
+    anchorLabel: null,
     needsDurationConfirm: false,
   };
 
@@ -835,9 +847,43 @@ test('Security: engine.clear() cancels queued session mutations behind an in-fli
     startedAt: '2026-12-20T12:00:00.000Z',
     pausedAt: null,
     endedAt: null,
+    targetEndAt: null,
+    anchorLabel: null,
     needsDurationConfirm: false,
   });
 
   await Promise.all([startOp, pauseOp]);
   assert.equal(pauseRequestCalled, false);
+});
+
+test('Prayer Anchor & negative live adjustment clamp remaining time to 60s and detach anchor', () => {
+  const startMs = Date.parse('2026-12-20T12:00:00.000Z');
+  const nowMs = Date.parse('2026-12-20T12:10:00.000Z');
+  const base = makeSnapshot({
+    focusStats: {
+      activeSession: {
+        id: 'sess-anchor',
+        taskId: 'task-now',
+        taskTitle: 'مهمة تجريبية',
+        goalId: null,
+        goalTitle: null,
+        mode: FocusSessionMode.TIMED,
+        status: FocusSessionStatus.ACTIVE,
+        plannedSeconds: 1800,
+        actualSeconds: 0,
+        totalPausedSeconds: 0,
+        startedAt: new Date(startMs).toISOString(),
+        pausedAt: null,
+        endedAt: null,
+        targetEndAt: '2026-12-20T12:30:00.000Z',
+        anchorLabel: 'صلاة العصر',
+        needsDurationConfirm: false,
+      },
+    },
+  });
+
+  const adjusted = applyExtendSession(base, { addSeconds: -3600 }, nowMs);
+  assert.equal(adjusted.focusStats.activeSession?.targetEndAt, null);
+  assert.equal(adjusted.focusStats.activeSession?.anchorLabel, null);
+  assert.equal(adjusted.focusStats.activeSession?.plannedSeconds, 660); // 600s elapsed + 60s floor
 });

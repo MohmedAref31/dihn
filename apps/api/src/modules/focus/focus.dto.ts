@@ -1,7 +1,12 @@
-import { FocusSessionMode, FocusSessionStatus } from '@adhd-sec-brain/shared';
+import {
+  FocusSessionMode,
+  FocusSessionStatus,
+  MAX_PRAYER_ANCHOR_SECONDS,
+} from '@adhd-sec-brain/shared';
 import {
   IsBoolean,
   IsEnum,
+  IsISO8601,
   IsInt,
   IsOptional,
   IsString,
@@ -49,15 +54,24 @@ export class StartFocusSessionDto {
   @IsOptional()
   @IsInt()
   @Min(60)
-  @Max(14_400)
+  @Max(MAX_PRAYER_ANCHOR_SECONDS)
   plannedSeconds?: number;
+
+  @IsOptional()
+  @IsISO8601()
+  targetEndAt?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  anchorLabel?: string;
 }
 
 export class ExtendFocusSessionDto {
   @IsOptional()
   @IsInt()
-  @Min(60)
-  @Max(7200)
+  @Min(-14_400)
+  @Max(14_400)
   addSeconds?: number;
 
   @IsOptional()

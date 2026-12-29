@@ -65,6 +65,12 @@ export class FocusSessionEntity {
   @Column({ name: 'ended_at', type: 'timestamptz', nullable: true })
   endedAt!: Date | null;
 
+  @Column({ name: 'target_end_at', type: 'timestamptz', nullable: true })
+  targetEndAt!: Date | null;
+
+  @Column({ name: 'anchor_label', type: 'varchar', length: 64, nullable: true })
+  anchorLabel!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

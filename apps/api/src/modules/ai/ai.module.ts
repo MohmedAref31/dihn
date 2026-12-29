@@ -28,6 +28,8 @@ import { OpenAiCompatibleProvider } from './providers/openai-compatible.provider
           endpointUrl: 'https://api.groq.com/openai/v1/chat/completions',
           apiKey: config.get<string>('GROQ_API_KEY') ?? '',
           model: config.get<string>('GROQ_MODEL') || 'llama-3.3-70b-versatile',
+          audioTranscriptionUrl: 'https://api.groq.com/openai/v1/audio/transcriptions',
+          audioModel: 'whisper-large-v3-turbo',
         })),
     },
     {

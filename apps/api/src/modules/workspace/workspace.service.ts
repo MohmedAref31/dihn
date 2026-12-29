@@ -1,8 +1,10 @@
 import {
   EnergyState,
   FocusProfileDto,
+  MAX_DEFAULT_FOCUS_MINUTES,
   MAX_FOCUS_CAP,
   MAX_SPOTLIGHT_GOALS_CAP,
+  MIN_DEFAULT_FOCUS_MINUTES,
   MIN_FOCUS_CAP,
   MIN_SPOTLIGHT_GOALS_CAP,
 } from '@adhd-sec-brain/shared';
@@ -50,7 +52,10 @@ export class WorkspaceService {
       ws.autoPlayAudioOnFocus = dto.autoPlayAudioOnFocus;
     }
     if (dto.defaultFocusMinutes !== undefined) {
-      ws.defaultFocusMinutes = dto.defaultFocusMinutes;
+      ws.defaultFocusMinutes = Math.min(
+        MAX_DEFAULT_FOCUS_MINUTES,
+        Math.max(MIN_DEFAULT_FOCUS_MINUTES, dto.defaultFocusMinutes),
+      );
     }
     if (dto.hyperfocusCheckMinutes !== undefined) {
       ws.hyperfocusCheckMinutes = dto.hyperfocusCheckMinutes;
@@ -97,6 +102,24 @@ export class WorkspaceService {
     }
     if (dto.onboardingCompleted !== undefined) {
       ws.onboardingCompleted = dto.onboardingCompleted;
+    }
+    if (dto.prayerPresetEnabled !== undefined) {
+      ws.prayerPresetEnabled = dto.prayerPresetEnabled;
+    }
+    if (dto.prayerCityKey !== undefined) {
+      ws.prayerCityKey = dto.prayerCityKey;
+    }
+    if (dto.prayerLat !== undefined) {
+      ws.prayerLat = dto.prayerLat;
+    }
+    if (dto.prayerLng !== undefined) {
+      ws.prayerLng = dto.prayerLng;
+    }
+    if (dto.prayerCalcMethod !== undefined) {
+      ws.prayerCalcMethod = dto.prayerCalcMethod;
+    }
+    if (dto.prayerBufferMinutes !== undefined) {
+      ws.prayerBufferMinutes = dto.prayerBufferMinutes;
     }
 
     const saved = await this.workspaceRepo.save(ws);

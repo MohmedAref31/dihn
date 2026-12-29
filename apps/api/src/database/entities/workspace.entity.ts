@@ -2,8 +2,10 @@ import {
   CoachingTone,
   DEFAULT_DOPAMINE_MENU,
   DEFAULT_EVENING_WIND_DOWN_HOUR,
+  DEFAULT_PRAYER_BUFFER_MINUTES,
   EnergyState,
   LOGICAL_DAY_START_HOUR,
+  PrayerCalcMethod,
   SensoryTheme,
   SoundscapeType,
   VisualTimerStyle,
@@ -92,6 +94,28 @@ export class WorkspaceEntity {
 
   @Column({ name: 'onboarding_completed', type: 'boolean', default: false })
   onboardingCompleted!: boolean;
+
+  @Column({ name: 'prayer_preset_enabled', type: 'boolean', default: true })
+  prayerPresetEnabled!: boolean;
+
+  @Column({ name: 'prayer_city_key', type: 'varchar', length: 64, nullable: true })
+  prayerCityKey!: string | null;
+
+  @Column({ name: 'prayer_lat', type: 'double precision', nullable: true })
+  prayerLat!: number | null;
+
+  @Column({ name: 'prayer_lng', type: 'double precision', nullable: true })
+  prayerLng!: number | null;
+
+  @Column({ name: 'prayer_calc_method', type: 'varchar', length: 32, nullable: true })
+  prayerCalcMethod!: PrayerCalcMethod | null;
+
+  @Column({
+    name: 'prayer_buffer_minutes',
+    type: 'int',
+    default: DEFAULT_PRAYER_BUFFER_MINUTES,
+  })
+  prayerBufferMinutes!: number;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

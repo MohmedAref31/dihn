@@ -1343,6 +1343,7 @@ export function CockpitWorkspace() {
     mode: FocusSessionMode,
     plannedSeconds?: number,
     freeSession = false,
+    anchor?: { targetEndAt?: string; anchorLabel?: string },
   ) => {
     const tempSessionId = createTempId('session');
     const shouldAutoPlay = Boolean(
@@ -1367,6 +1368,8 @@ export function CockpitWorkspace() {
             freeSession,
             mode,
             plannedSeconds,
+            targetEndAt: anchor?.targetEndAt ?? null,
+            anchorLabel: anchor?.anchorLabel ?? null,
           }),
         ),
       request: () =>
@@ -1375,6 +1378,8 @@ export function CockpitWorkspace() {
           freeSession,
           mode,
           plannedSeconds,
+          ...(anchor?.targetEndAt ? { targetEndAt: anchor.targetEndAt } : {}),
+          ...(anchor?.anchorLabel ? { anchorLabel: anchor.anchorLabel } : {}),
         }),
       reconcile: (snap, session) => applySetActiveSession(snap, session),
       onRollback: () => {
@@ -1446,15 +1451,30 @@ export function CockpitWorkspace() {
     sessionId: string,
     opts: { addSeconds?: number; switchToOpen?: boolean },
   ) => {
+    const hadAnchor = Boolean(focusStats?.activeSession?.targetEndAt);
     const res = await engine.runSessionMutation({
       sessionId,
       apply: (snap) => applyExtendSession(snap, opts),
       request: (resolvedId) => dihnApi.extendFocusSession(resolvedId, opts),
       reconcile: (snap, session) => applySetActiveSession(snap, session),
-      errorMessage: 'تعذر تمديد الجلسة.',
+      errorMessage: 'تعذر تعديل مدة الجلسة.',
     });
     if (res.ok) {
-      showToast('تمدّدت الجلسة بنجاح.');
+      if (opts.switchToOpen) {
+        showToast('تحولت الجلسة إلى الوضع المفتوح.');
+      } else if ((opts.addSeconds ?? 0) < 0) {
+        showToast(
+          hadAnchor
+            ? 'تم تعديل الوقت وتحويل الجلسة لمؤقت يدوي.'
+            : 'تم تقليص مدة الجلسة.',
+        );
+      } else {
+        showToast(
+          hadAnchor
+            ? 'تم تمديد الوقت وتحويل الجلسة لمؤقت يدوي.'
+            : 'تمدّدت الجلسة بنجاح.',
+        );
+      }
     }
   };
 
@@ -1589,6 +1609,10 @@ export function CockpitWorkspace() {
     const updated = await dihnApi.getAiKeys();
     setAiKeys(updated);
     showToast('تم حذف المفتاح.');
+  };
+
+  const handleTestAiKey = (provider: AiProviderName) => {
+    return dihnApi.testAiKey(provider);
   };
 
   const handleOnboardingComplete = async (payload: {
@@ -2029,6 +2053,7 @@ export function CockpitWorkspace() {
               onEnableNotifications={() =>
                 handleUpdateProfile({ notificationsEnabled: true })
               }
+              onOpenPrayerSettings={() => setSettingsOpen(true)}
             />
           </div>
         ) : (
@@ -2096,6 +2121,7 @@ export function CockpitWorkspace() {
                   onEnableNotifications={() =>
                     handleUpdateProfile({ notificationsEnabled: true })
                   }
+                  onOpenPrayerSettings={() => setSettingsOpen(true)}
                 />
               </div>
 
@@ -2161,6 +2187,7 @@ export function CockpitWorkspace() {
           onUpdateProfile={handleUpdateProfile}
           onRerunOnboarding={() => setOnboardingOverrideOpen(true)}
           onSaveKey={handleSaveAiKey}
+          onTestKey={handleTestAiKey}
           onDeleteKey={handleDeleteAiKey}
           onLogout={handleLogout}
         />

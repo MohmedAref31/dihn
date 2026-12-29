@@ -2,11 +2,16 @@
 
 import {
   CheckpointItemDto,
+  computeNextPrayerAnchor,
+  findPrayerCityByKey,
   FocusProfileDto,
   FocusSessionDto,
   FocusSessionMode,
   FocusSessionStatus,
   GoalDto,
+  inferDefaultPrayerLocationFromTimezone,
+  MAX_CUSTOM_FOCUS_MINUTES,
+  MIN_FOCUS_SESSION_MINUTES,
   SavePointDto,
   SoundscapeType,
   TaskDto,
@@ -21,17 +26,21 @@ import {
   Check,
   ChevronDown,
   Coffee,
+  Compass,
   ExternalLink,
   Headphones,
   Maximize2,
   Minimize2,
+  Minus,
   Pause,
   Play,
+  Plus,
   Sparkles,
   Square,
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { getBrowserTimeZone } from '../lib/api-client';
 import {
   getEmptyNowCopy,
   getEnergyGuidance,
@@ -87,6 +96,7 @@ interface Props {
     mode: FocusSessionMode,
     plannedSeconds?: number,
     freeSession?: boolean,
+    anchor?: { targetEndAt?: string; anchorLabel?: string },
   ) => Promise<void>;
   onPauseSession: (sessionId: string) => Promise<void>;
   onResumeSession: (sessionId: string) => Promise<void>;
@@ -120,6 +130,7 @@ interface Props {
   ) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
   onEnableNotifications?: () => Promise<void>;
+  onOpenPrayerSettings?: () => void;
 }
 
 const PRESETS: Array<{
@@ -163,7 +174,23 @@ function getPresetKeyForEnergyAndMinutes(
     return '25m';
   }
   const matched = PRESETS.find((p) => p.minutes === defaultFocusMinutes);
-  return matched ? matched.key : 'spark';
+  return matched ? matched.key : 'custom';
+}
+
+function getInitialCustomMinutes(defaultFocusMinutes: number): number {
+  const safe = Math.round(defaultFocusMinutes);
+  if (!Number.isFinite(safe) || safe < MIN_FOCUS_SESSION_MINUTES) return 20;
+  return Math.min(MAX_CUSTOM_FOCUS_MINUTES, safe);
+}
+
+function formatDurationLabelAr(minutes: number): string {
+  if (minutes >= 60) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    if (m === 0) return `${h} س`;
+    return `${h} س ${m} د`;
+  }
+  return `${minutes} د`;
 }
 
 export function NowFocusMonolith({
@@ -200,12 +227,19 @@ export function NowFocusMonolith({
   onUpdateTask,
   onDeleteTask,
   onEnableNotifications,
+  onOpenPrayerSettings,
 }: Props) {
   const [selectedPresetKey, setSelectedPresetKey] = useState<string>(() =>
     getPresetKeyForEnergyAndMinutes(
       focusProfile.currentEnergy,
       focusProfile.defaultFocusMinutes,
     ),
+  );
+  const [customMinutes, setCustomMinutes] = useState<number>(() =>
+    getInitialCustomMinutes(focusProfile.defaultFocusMinutes),
+  );
+  const [customMinutesDraft, setCustomMinutesDraft] = useState<string>(() =>
+    String(getInitialCustomMinutes(focusProfile.defaultFocusMinutes)),
   );
   const [presetsExpanded, setPresetsExpanded] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -308,17 +342,29 @@ export function NowFocusMonolith({
   }, [activeRescue]);
 
   useEffect(() => {
-    setSelectedPresetKey(
-      getPresetKeyForEnergyAndMinutes(
-        focusProfile.currentEnergy,
-        focusProfile.defaultFocusMinutes,
-      ),
+    const nextKey = getPresetKeyForEnergyAndMinutes(
+      focusProfile.currentEnergy,
+      focusProfile.defaultFocusMinutes,
     );
+    setSelectedPresetKey((prev) => (prev === 'prayer' ? prev : nextKey));
+    const nextCustom = getInitialCustomMinutes(focusProfile.defaultFocusMinutes);
+    setCustomMinutes(nextCustom);
+    setCustomMinutesDraft(String(nextCustom));
   }, [focusProfile.currentEnergy, focusProfile.defaultFocusMinutes]);
 
   useEffect(() => {
+    if (activeSession || !focusProfile.prayerPresetEnabled) return;
+    const id = setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [activeSession, focusProfile.prayerPresetEnabled]);
+
+  useEffect(() => {
+    const hasWallClockAnchor = Boolean(activeSession?.targetEndAt);
     if (
       activeSession?.status !== FocusSessionStatus.ACTIVE &&
+      !hasWallClockAnchor &&
       breatherSeconds === null &&
       (breatheSeconds === null || breatheSeconds <= 0)
     ) {
@@ -350,6 +396,7 @@ export function NowFocusMonolith({
     return () => clearInterval(id);
   }, [
     activeSession?.status,
+    activeSession?.targetEndAt,
     breatherSeconds,
     breatheSeconds,
     muted,
@@ -369,16 +416,84 @@ export function NowFocusMonolith({
     );
   }, [activeSession, nowMs]);
 
+  const resolvedPrayerLocation = useMemo(() => {
+    const savedCity = findPrayerCityByKey(focusProfile.prayerCityKey);
+    if (
+      focusProfile.prayerLat !== null &&
+      focusProfile.prayerLng !== null &&
+      focusProfile.prayerCalcMethod !== null
+    ) {
+      return {
+        lat: focusProfile.prayerLat,
+        lng: focusProfile.prayerLng,
+        method: focusProfile.prayerCalcMethod,
+        labelAr: savedCity?.labelAr ?? 'موقعك الحالي',
+        isInferred: false,
+      };
+    }
+    const inferred = inferDefaultPrayerLocationFromTimezone(getBrowserTimeZone());
+    return {
+      lat: inferred.lat,
+      lng: inferred.lng,
+      method: inferred.method,
+      labelAr: inferred.labelAr,
+      isInferred: true,
+    };
+  }, [
+    focusProfile.prayerCityKey,
+    focusProfile.prayerLat,
+    focusProfile.prayerLng,
+    focusProfile.prayerCalcMethod,
+  ]);
+
+  const nextPrayerAnchor = useMemo(() => {
+    if (!focusProfile.prayerPresetEnabled) return null;
+    return computeNextPrayerAnchor(new Date(nowMs), {
+      lat: resolvedPrayerLocation.lat,
+      lng: resolvedPrayerLocation.lng,
+      method: resolvedPrayerLocation.method,
+      bufferMinutes: focusProfile.prayerBufferMinutes,
+    });
+  }, [
+    focusProfile.prayerPresetEnabled,
+    focusProfile.prayerBufferMinutes,
+    resolvedPrayerLocation,
+    nowMs,
+  ]);
+
+  useEffect(() => {
+    if (selectedPresetKey === 'prayer' && !focusProfile.prayerPresetEnabled) {
+      setSelectedPresetKey(
+        getPresetKeyForEnergyAndMinutes(
+          focusProfile.currentEnergy,
+          focusProfile.defaultFocusMinutes,
+        ),
+      );
+    }
+  }, [
+    selectedPresetKey,
+    focusProfile.prayerPresetEnabled,
+    focusProfile.currentEnergy,
+    focusProfile.defaultFocusMinutes,
+  ]);
+
+  const hasTargetEndAt = Boolean(activeSession?.targetEndAt);
+  const targetEndMs = activeSession?.targetEndAt
+    ? new Date(activeSession.targetEndAt).getTime()
+    : null;
   const plannedSeconds = activeSession?.plannedSeconds ?? null;
   const isTimed =
     Boolean(activeSession) &&
     activeSession?.mode !== FocusSessionMode.OPEN &&
-    plannedSeconds !== null;
+    (plannedSeconds !== null || targetEndMs !== null);
 
-  const remainingSeconds =
-    isTimed && plannedSeconds !== null
-      ? Math.max(0, plannedSeconds - elapsedSeconds)
-      : 0;
+  const remainingSeconds = isTimed
+    ? targetEndMs !== null
+      ? Math.max(0, Math.floor((targetEndMs - nowMs) / 1000))
+      : plannedSeconds !== null
+        ? Math.max(0, plannedSeconds - elapsedSeconds)
+        : 0
+    : 0;
 
   const timedFinished =
     Boolean(activeSession) &&
@@ -441,7 +556,38 @@ export function NowFocusMonolith({
   ]);
 
   const activePreset =
-    PRESETS.find((p) => p.key === selectedPresetKey) ?? PRESETS[0];
+    selectedPresetKey === 'prayer' && nextPrayerAnchor
+      ? {
+          key: 'prayer',
+          minutes: nextPrayerAnchor.remainingMinutes,
+          label: `حتى ${nextPrayerAnchor.prayerNameAr} (${formatDurationLabelAr(nextPrayerAnchor.remainingMinutes)})`,
+          mode: FocusSessionMode.TIMED,
+          seconds: nextPrayerAnchor.remainingSeconds,
+        }
+      : selectedPresetKey === 'custom'
+        ? {
+            key: 'custom',
+            minutes: customMinutes,
+            label: formatDurationLabelAr(customMinutes),
+            mode: FocusSessionMode.TIMED,
+            seconds: customMinutes * 60,
+          }
+        : PRESETS.find((p) => p.key === selectedPresetKey) ?? PRESETS[0];
+
+  const activeSessionLabel = useMemo(() => {
+    if (!activeSession?.anchorLabel) return undefined;
+    return activeSession.status === FocusSessionStatus.PAUSED
+      ? `متوقف مؤقتاً • حتى ${activeSession.anchorLabel}`
+      : `حتى ${activeSession.anchorLabel}`;
+  }, [activeSession?.anchorLabel, activeSession?.status]);
+
+  const activeTotalDuration =
+    targetEndMs !== null && activeSession
+      ? Math.max(
+          1,
+          Math.floor((targetEndMs - new Date(activeSession.startedAt).getTime()) / 1000),
+        )
+      : plannedSeconds;
 
   const displaySeconds =
     breatherSeconds !== null
@@ -456,10 +602,20 @@ export function NowFocusMonolith({
     breatherSeconds !== null
       ? breatherSeconds / BREAK_SECONDS
       : activeSession
-        ? isTimed && plannedSeconds
-          ? remainingSeconds / plannedSeconds
+        ? isTimed && activeTotalDuration
+          ? remainingSeconds / activeTotalDuration
           : 1
         : 1;
+
+  const applyCustomMinutes = (rawMinutes: number) => {
+    const clamped = Math.min(
+      MAX_CUSTOM_FOCUS_MINUTES,
+      Math.max(MIN_FOCUS_SESSION_MINUTES, Math.round(rawMinutes)),
+    );
+    setCustomMinutes(clamped);
+    setCustomMinutesDraft(String(clamped));
+    setSelectedPresetKey('custom');
+  };
 
   const handleStartPreset = async (free = false) => {
     setBreatherSeconds(null);
@@ -467,7 +623,28 @@ export function NowFocusMonolith({
     if (!muted) playSparkIgniteChime();
     setBusyAction('start');
     try {
-      setNowMs(Date.now());
+      const now = Date.now();
+      setNowMs(now);
+      if (selectedPresetKey === 'prayer' && focusProfile.prayerPresetEnabled) {
+        const freshAnchor = computeNextPrayerAnchor(new Date(now), {
+          lat: resolvedPrayerLocation.lat,
+          lng: resolvedPrayerLocation.lng,
+          method: resolvedPrayerLocation.method,
+          bufferMinutes: focusProfile.prayerBufferMinutes,
+        });
+        if (freshAnchor) {
+          await onStartSession(
+            FocusSessionMode.TIMED,
+            freshAnchor.remainingSeconds,
+            free,
+            {
+              targetEndAt: freshAnchor.targetEndAtIso,
+              anchorLabel: freshAnchor.anchorLabel,
+            },
+          );
+          return;
+        }
+      }
       await onStartSession(activePreset.mode, activePreset.seconds, free);
     } finally {
       setBusyAction(null);
@@ -843,6 +1020,209 @@ export function NowFocusMonolith({
     );
   };
 
+  const renderDurationPicker = () => (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={presetsExpanded}
+          onClick={() => setPresetsExpanded((v) => !v)}
+          className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t flex items-center gap-1.5"
+          style={{
+            background: 'var(--bg-card)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <span>
+            المدة: <strong className="text-[var(--text-primary)]">{activePreset.label}</strong>
+          </span>
+          <span className="text-[var(--text-muted)]">• تغيير</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform ${
+              presetsExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {!presetsExpanded && nextPrayerAnchor && selectedPresetKey !== 'prayer' ? (
+          <button
+            type="button"
+            onClick={() => {
+              setNowMs(Date.now());
+              setSelectedPresetKey('prayer');
+            }}
+            className="pressable min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t inline-flex items-center gap-1.5"
+            style={{
+              background: 'var(--win-soft)',
+              borderColor: 'var(--win-border)',
+              color: 'var(--win-text)',
+            }}
+          >
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              حتى {nextPrayerAnchor.prayerNameAr} ({formatDurationLabelAr(nextPrayerAnchor.remainingMinutes)})
+            </span>
+          </button>
+        ) : null}
+      </div>
+
+      {presetsExpanded ? (
+        <div className="panel-in rounded-2xl surface-card p-3 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PRESETS.map((p) => {
+              const active = selectedPresetKey === p.key;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPresetKey(p.key);
+                    if (p.minutes > 0) {
+                      setCustomMinutes(p.minutes);
+                      setCustomMinutesDraft(String(p.minutes));
+                    }
+                    setPresetsExpanded(false);
+                  }}
+                  className="pressable min-h-[38px] px-3 py-1.5 rounded-xl font-medium border smooth-t"
+                  style={{
+                    background: active ? 'var(--accent-soft)' : 'var(--bg-input)',
+                    borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+                    color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+
+            {nextPrayerAnchor ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setNowMs(Date.now());
+                  setSelectedPresetKey('prayer');
+                  setPresetsExpanded(false);
+                }}
+                className="pressable min-h-[38px] px-3 py-1.5 rounded-xl font-semibold border smooth-t inline-flex items-center gap-1.5"
+                style={{
+                  background:
+                    selectedPresetKey === 'prayer' ? 'var(--win)' : 'var(--win-soft)',
+                  borderColor:
+                    selectedPresetKey === 'prayer' ? 'var(--win)' : 'var(--win-border)',
+                  color:
+                    selectedPresetKey === 'prayer' ? 'var(--win-on)' : 'var(--win-text)',
+                }}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  حتى {nextPrayerAnchor.prayerNameAr} ({formatDurationLabelAr(nextPrayerAnchor.remainingMinutes)})
+                </span>
+              </button>
+            ) : null}
+          </div>
+
+          <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="custom-focus-minutes"
+              className="text-[var(--text-secondary)] font-medium"
+            >
+              مدة مخصصة (١ إلى ٢٤٠ د):
+            </label>
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="إنقاص 5 دقائق"
+                onClick={() => applyCustomMinutes(customMinutes - 5)}
+                className="pressable min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl surface-input text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <input
+                id="custom-focus-minutes"
+                type="number"
+                inputMode="numeric"
+                min={MIN_FOCUS_SESSION_MINUTES}
+                max={MAX_CUSTOM_FOCUS_MINUTES}
+                value={customMinutesDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomMinutesDraft(val);
+                  const parsed = Number(val);
+                  if (
+                    Number.isFinite(parsed) &&
+                    parsed >= MIN_FOCUS_SESSION_MINUTES &&
+                    parsed <= MAX_CUSTOM_FOCUS_MINUTES
+                  ) {
+                    setCustomMinutes(Math.round(parsed));
+                    setSelectedPresetKey('custom');
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number(customMinutesDraft);
+                  applyCustomMinutes(Number.isFinite(parsed) ? parsed : customMinutes);
+                }}
+                className="w-20 min-h-[36px] surface-input rounded-xl px-2.5 py-1 text-center font-bold tabular-nums text-[var(--text-primary)]"
+              />
+              <span className="text-[var(--text-muted)]">د</span>
+              <button
+                type="button"
+                aria-label="زيادة 5 دقائق"
+                onClick={() => applyCustomMinutes(customMinutes + 5)}
+                className="pressable min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl surface-input text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {nextPrayerAnchor ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+              <span>
+                {nextPrayerAnchor.skippedImminentPrayerNameAr
+                  ? `${nextPrayerAnchor.skippedImminentPrayerNameAr} وشيك، تم اختيار ${nextPrayerAnchor.prayerNameAr} (${resolvedPrayerLocation.labelAr}).`
+                  : `تنتهي قبل أذان ${nextPrayerAnchor.prayerNameAr} بـ ${nextPrayerAnchor.bufferMinutes} د (${resolvedPrayerLocation.labelAr}).`}
+              </span>
+              {onOpenPrayerSettings ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPresetsExpanded(false);
+                    onOpenPrayerSettings();
+                  }}
+                  className="font-semibold hover:underline"
+                  style={{ color: 'var(--win-text)' }}
+                >
+                  {resolvedPrayerLocation.isInferred ? 'تحديد مدينتك' : 'تعديل المواقيت'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!presetsExpanded && selectedPresetKey === 'prayer' && nextPrayerAnchor ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+          <span>
+            {nextPrayerAnchor.skippedImminentPrayerNameAr
+              ? `${nextPrayerAnchor.skippedImminentPrayerNameAr} وشيك، تم اختيار ${nextPrayerAnchor.prayerNameAr}.`
+              : `مثبّتة على وقت ${nextPrayerAnchor.anchorLabel} قبل الأذان بـ ${nextPrayerAnchor.bufferMinutes} د (${resolvedPrayerLocation.labelAr}).`}
+          </span>
+          {onOpenPrayerSettings ? (
+            <button
+              type="button"
+              onClick={onOpenPrayerSettings}
+              className="font-semibold hover:underline"
+              style={{ color: 'var(--win-text)' }}
+            >
+              تعديل
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
   const mobileNotifPromptBanner =
     showMobileNotifPrompt && activeSession ? (
       <div className="rounded-xl bg-[var(--bg-card)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -986,6 +1366,9 @@ export function NowFocusMonolith({
               isBreak={breatherSeconds !== null}
               isCountUp={activeSession?.mode === FocusSessionMode.OPEN}
               status={timerStatus}
+              label={activeSessionLabel}
+              canDecrease={remainingSeconds > 60}
+              isAnchored={hasTargetEndAt}
               disabled={busyAction === 'start'}
               onTogglePlayPause={
                 breatherSeconds !== null || timedFinished
@@ -1013,52 +1396,7 @@ export function NowFocusMonolith({
           renderBreatherStrip()
         ) : !activeSession ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-expanded={presetsExpanded}
-                onClick={() => setPresetsExpanded((v) => !v)}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t flex items-center gap-1.5"
-                style={{
-                  background: 'var(--bg-card)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <span>المدة: <strong className="text-[var(--text-primary)]">{activePreset.label}</strong></span>
-                <span className="text-[var(--text-muted)]">• تغيير</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${
-                    presetsExpanded ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-            </div>
-            {presetsExpanded ? (
-              <div className="panel-in flex flex-wrap gap-1.5">
-                {PRESETS.map((p) => {
-                  const active = selectedPresetKey === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPresetKey(p.key);
-                        setPresetsExpanded(false);
-                      }}
-                      className="pressable min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t"
-                      style={{
-                        background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
-                        borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
-                        color: active ? 'var(--accent-text)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+            {renderDurationPicker()}
             <button
               type="button"
               disabled={busyAction === 'start'}
@@ -1609,6 +1947,9 @@ export function NowFocusMonolith({
             isBreak={breatherSeconds !== null}
             isCountUp={activeSession?.mode === FocusSessionMode.OPEN}
             status={timerStatus}
+            label={activeSessionLabel}
+            canDecrease={remainingSeconds > 60}
+            isAnchored={hasTargetEndAt}
             disabled={busyAction === 'start' || (!activeSession && isTempNowTask)}
             onTogglePlayPause={
               breatherSeconds !== null || timedFinished
@@ -1641,52 +1982,7 @@ export function NowFocusMonolith({
           renderBreatherStrip()
         ) : !activeSession ? (
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-expanded={presetsExpanded}
-                onClick={() => setPresetsExpanded((v) => !v)}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t flex items-center gap-1.5"
-                style={{
-                  background: 'var(--bg-card)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <span>المدة: <strong className="text-[var(--text-primary)]">{activePreset.label}</strong></span>
-                <span className="text-[var(--text-muted)]">• تغيير</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${
-                    presetsExpanded ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-            </div>
-            {presetsExpanded ? (
-              <div className="panel-in flex flex-wrap items-center gap-1.5">
-                {PRESETS.map((p) => {
-                  const active = selectedPresetKey === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPresetKey(p.key);
-                        setPresetsExpanded(false);
-                      }}
-                      className="pressable min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium border smooth-t"
-                      style={{
-                        background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
-                        borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
-                        color: active ? 'var(--accent-text)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+            {renderDurationPicker()}
 
             <div className="flex flex-wrap gap-2">
               <button

@@ -3,6 +3,7 @@ import {
   CoachingTone,
   DEFAULT_DOPAMINE_MENU,
   DEFAULT_EVENING_WIND_DOWN_HOUR,
+  DEFAULT_PRAYER_BUFFER_MINUTES,
   EnergyState,
   FocusProfileDto,
   GoalDto,
@@ -57,6 +58,12 @@ export function toFocusProfileDto(ws: WorkspaceEntity): FocusProfileDto {
         : [...DEFAULT_DOPAMINE_MENU],
     notificationsEnabled: Boolean(ws.notificationsEnabled),
     onboardingCompleted: Boolean(ws.onboardingCompleted),
+    prayerPresetEnabled: ws.prayerPresetEnabled ?? true,
+    prayerCityKey: ws.prayerCityKey ?? null,
+    prayerLat: ws.prayerLat ?? null,
+    prayerLng: ws.prayerLng ?? null,
+    prayerCalcMethod: ws.prayerCalcMethod ?? null,
+    prayerBufferMinutes: ws.prayerBufferMinutes ?? DEFAULT_PRAYER_BUFFER_MINUTES,
   };
 }
 

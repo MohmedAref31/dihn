@@ -1,5 +1,6 @@
 import {
   AiKeyStatusDto,
+  AiKeyTestResultDto,
   AiProviderName,
   AuthResponseDto,
   AuthUserDto,
@@ -23,6 +24,7 @@ import {
   MicroStepDto,
   MorningEnergy,
   NightBriefDto,
+  PrayerCalcMethod,
   RecurrenceCadence,
   RecurringStepDto,
   SavePointDto,
@@ -151,6 +153,12 @@ export const dihnApi = {
     dopamineMenu?: string[];
     notificationsEnabled?: boolean;
     onboardingCompleted?: boolean;
+    prayerPresetEnabled?: boolean;
+    prayerCityKey?: string | null;
+    prayerLat?: number | null;
+    prayerLng?: number | null;
+    prayerCalcMethod?: PrayerCalcMethod | null;
+    prayerBufferMinutes?: number;
   }): Promise<FocusProfileDto> {
     return apiFetch<FocusProfileDto>('/settings/profile', {
       method: 'PATCH',
@@ -412,6 +420,8 @@ export const dihnApi = {
     freeSession?: boolean;
     mode: FocusSessionMode;
     plannedSeconds?: number;
+    targetEndAt?: string;
+    anchorLabel?: string;
   }): Promise<FocusSessionDto> {
     return apiFetch<FocusSessionDto>('/focus/sessions/start', {
       method: 'POST',
@@ -517,6 +527,12 @@ export const dihnApi = {
     return apiFetch<AiKeyStatusDto>(`/settings/ai-keys/${provider}`, {
       method: 'PUT',
       body: JSON.stringify({ apiKey }),
+    });
+  },
+
+  testAiKey(provider: AiProviderName): Promise<AiKeyTestResultDto> {
+    return apiFetch<AiKeyTestResultDto>(`/settings/ai-keys/${provider}/test`, {
+      method: 'POST',
     });
   },
 
