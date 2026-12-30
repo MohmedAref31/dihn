@@ -55,7 +55,9 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
 test('Slice 1: manifest.webmanifest references valid generated PNG icons and monochrome badge', () => {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(publicDir, 'manifest.webmanifest'), 'utf8'),
-  ) as { icons: Array<{ src: string; sizes: string; type: string }> };
+  ) as { start_url?: string; icons: Array<{ src: string; sizes: string; type: string }> };
+
+  assert.equal(manifest.start_url, '/app');
 
   const icon192 = manifest.icons.find((i) => i.src === '/icons/icon-192.png');
   const icon512 = manifest.icons.find((i) => i.src === '/icons/icon-512.png');
@@ -436,7 +438,7 @@ test('Slice 5: sw.js executes headless pause/finish via IndexedDB, wipes on 401,
   await sw1.dispatch('notificationclick', {
     action: 'pause',
     notification: {
-      data: { sessionId: 'sess-100', taskTitle: 'كتابة الملخص', url: '/?focus=1' },
+      data: { sessionId: 'sess-100', taskTitle: 'كتابة الملخص', url: '/app?focus=1' },
       close: () => {
         closedCount += 1;
       },
@@ -455,7 +457,7 @@ test('Slice 5: sw.js executes headless pause/finish via IndexedDB, wipes on 401,
   await sw1.dispatch('notificationclick', {
     action: 'finish',
     notification: {
-      data: { sessionId: 'sess-100', url: '/?focus=1' },
+      data: { sessionId: 'sess-100', url: '/app?focus=1' },
       close: () => {
         closedCount += 1;
       },
@@ -519,11 +521,11 @@ test('Slice 5: sw.js executes headless pause/finish via IndexedDB, wipes on 401,
   await sw401.dispatch('notificationclick', {
     action: '',
     notification: {
-      data: { sessionId: 'sess-100', url: '/?focus=1' },
+      data: { sessionId: 'sess-100', url: '/app?focus=1' },
       close: () => undefined,
     },
   });
-  assert.deepEqual(sw401.openedUrls, ['/?focus=1']);
+  assert.deepEqual(sw401.openedUrls, ['/app?focus=1']);
 
   // 6) notificationclose broadcasts DIHN_FOCUS_NOTIFICATION_CLOSED
   await swVisible.dispatch('notificationclose', {
@@ -614,7 +616,7 @@ test('Regression: sw.js resume notification update includes expected end time (�
   await sw.dispatch('notificationclick', {
     action: 'resume',
     notification: {
-      data: { sessionId: 'sess-100', taskTitle: 'كتابة الملخص', url: '/?focus=1' },
+      data: { sessionId: 'sess-100', taskTitle: 'كتابة الملخص', url: '/app?focus=1' },
       close: () => undefined,
     },
   });
@@ -648,13 +650,13 @@ test('Security: sw.js rejects path-traversal sessionId, sanitizes external openW
   await sw.dispatch('notificationclick', {
     action: 'pause',
     notification: {
-      data: { sessionId: '../admin/delete', url: '/?focus=1' },
+      data: { sessionId: '../admin/delete', url: '/app?focus=1' },
       close: () => undefined,
     },
   });
   assert.equal(fetchCalled, 0);
 
-  // External openWindow URL falls back to '/'
+  // External openWindow URL falls back to '/app'
   const swOpen = createSwSandbox({ clients: [] });
   await swOpen.dispatch('notificationclick', {
     action: '',
@@ -663,13 +665,13 @@ test('Security: sw.js rejects path-traversal sessionId, sanitizes external openW
       close: () => undefined,
     },
   });
-  assert.deepEqual(swOpen.openedUrls, ['/']);
+  assert.deepEqual(swOpen.openedUrls, ['/app']);
 
   // Valid sessionId hitting 401 clears IDB and notifies clients
   await sw.dispatch('notificationclick', {
     action: 'pause',
     notification: {
-      data: { sessionId: 'sess-100', url: '/?focus=1' },
+      data: { sessionId: 'sess-100', url: '/app?focus=1' },
       close: () => undefined,
     },
   });

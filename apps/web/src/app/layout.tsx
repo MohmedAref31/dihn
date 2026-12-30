@@ -18,6 +18,9 @@ const arefRuqaa = Aref_Ruqaa({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || 'https://dihn-navy.vercel.app',
+  ),
   title: 'ذِهن · مساحتك للتركيز',
   description:
     'مساحة عربية هادئة لترتيب الأفكار والمهام والتركيز خطوة بخطوة.',

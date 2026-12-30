@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dihn-shell-v2';
+const CACHE_NAME = 'dihn-shell-v3';
 const OFFLINE_URL = '/offline.html';
 const FOCUS_NOTIFICATION_TAG = 'dihn-focus-session';
 
@@ -178,7 +178,7 @@ function buildUpdatedNotificationOptions(session, prevData) {
         startedAt: session.startedAt,
         pausedAt: session.pausedAt,
         totalPausedSeconds: session.totalPausedSeconds,
-        url: prevData.url || '/?focus=1',
+        url: prevData.url || '/app?focus=1',
       },
     },
   };
@@ -216,7 +216,7 @@ function sanitizeTargetUrl(raw) {
   if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) {
     return raw;
   }
-  return '/';
+  return '/app';
 }
 
 self.addEventListener('notificationclick', (event) => {

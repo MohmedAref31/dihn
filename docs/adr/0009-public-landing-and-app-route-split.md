@@ -1,0 +1,6 @@
+# Public Landing Page and `/app` Workspace Route Split
+
+The authenticated **Workspace** (`CockpitWorkspace`) moves from `/` to `/app` so `/` serves a fast, SEO-crawlable Arabic (RTL) public landing page inside `apps/web`, sharing design tokens, fonts, logo, and sensory themes. Per `ADR-0003`, authentication uses a cross-origin `localStorage` Bearer JWT invisible to Next.js SSR/middleware; rather than client-redirecting signed-in users away from `/` (which would cause a hydration flash and stop them from viewing or sharing the page), `/` dynamically swaps its primary CTA to `/app` when a stored token is detected, while installed PWAs launch directly into `/app`.
+
+- **Considered Options**: A separate `apps/landing` app (rejected: duplicates theme tokens, fonts, logo assets, and deployment configuration) and conditionally rendering the landing page vs. **Workspace** on `/` (rejected: causes a client flicker before `localStorage` is read and weakens SEO and PWA launch behavior).
+- **Consequences**: `manifest.webmanifest` (`start_url: "/app"`), `sw.js` default notification URLs and fallback sanitization, `focus-notification-controller.ts`, and default redirects in `/login`, `/register`, and `/share` all target `/app`. Legacy `/?focus=1` links redirect client-side to `/app?focus=1` from the landing header.

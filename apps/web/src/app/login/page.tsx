@@ -12,11 +12,11 @@ import {
 } from '../../lib/api-client';
 
 function getSafeNextPath(rawNext: string | null): string {
-  if (!rawNext) return '/';
+  if (!rawNext) return '/app';
   if (rawNext.startsWith('/') && !rawNext.startsWith('//')) {
     return rawNext;
   }
-  return '/';
+  return '/app';
 }
 
 function LoginForm() {
@@ -61,7 +61,9 @@ function LoginForm() {
       <div className="w-full max-w-md rounded-3xl surface-panel p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="text-center space-y-2">
           <h1 className="flex justify-center">
-            <DihnLogo variant="lockup" size="lg" />
+            <Link href="/" aria-label="العودة لصفحة ذِهن الرئيسية" className="rounded-xl">
+              <DihnLogo variant="lockup" size="lg" />
+            </Link>
           </h1>
           <p className="text-xs text-[var(--text-muted)] leading-relaxed">
             سجّل الدخول للمتابعة من حيث توقفت.

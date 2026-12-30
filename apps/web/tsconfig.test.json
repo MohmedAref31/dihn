@@ -16,6 +16,7 @@
     "src/lib/workspace-reducers.ts",
     "src/lib/sw-auth-bridge.ts",
     "src/lib/focus-notification-controller.ts",
+    "src/components/landing/landing-data.ts",
     "tests/**/*.test.ts"
   ]
 }

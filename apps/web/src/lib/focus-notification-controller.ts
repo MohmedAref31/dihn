@@ -209,7 +209,7 @@ export function buildFocusNotificationContent(
         totalPausedSeconds: session.totalPausedSeconds,
         targetEndAt: session.targetEndAt,
         anchorLabel: session.anchorLabel,
-        url: '/?focus=1',
+        url: '/app?focus=1',
       },
     },
   };

@@ -22,7 +22,7 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (getStoredAuthToken()) {
-      router.replace('/');
+      router.replace('/app');
     }
   }, [router]);
 
@@ -38,7 +38,7 @@ export default function RegisterPage() {
         password,
       });
       setStoredAuthToken(res.accessToken);
-      router.replace('/');
+      router.replace('/app');
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'تعذر إنشاء الحساب حالياً.',
@@ -53,7 +53,9 @@ export default function RegisterPage() {
       <div className="w-full max-w-md rounded-3xl surface-panel p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="text-center space-y-2">
           <h1 className="flex justify-center">
-            <DihnLogo variant="lockup" size="lg" />
+            <Link href="/" aria-label="العودة لصفحة ذِهن الرئيسية" className="rounded-xl">
+              <DihnLogo variant="lockup" size="lg" />
+            </Link>
           </h1>
           <p className="text-xs text-[var(--text-muted)] leading-relaxed">
             أنشئ مساحتك الخاصة لترتيب أفكارك ومهامك بدون إرهاق.

@@ -97,7 +97,7 @@ function ShareTargetHandler() {
         setSavedTitle(created.title);
         setStatus('done');
         setTimeout(() => {
-          router.replace('/');
+          router.replace('/app');
         }, 900);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -148,7 +148,7 @@ function ShareTargetHandler() {
               <p className="text-xs text-[var(--text-secondary)] truncate">{savedTitle}</p>
             ) : null}
             <Link
-              href="/"
+              href="/app"
               className="inline-block px-4 py-2 rounded-xl cta-primary text-xs font-bold"
             >
               العودة لمساحة العمل
@@ -162,7 +162,7 @@ function ShareTargetHandler() {
               لم يُمرَّر أي نص أو رابط للحفظ.
             </p>
             <Link
-              href="/"
+              href="/app"
               className="inline-block px-4 py-2 rounded-xl surface-card text-[var(--text-primary)] text-xs font-semibold"
             >
               فتح ذِهن
@@ -174,7 +174,7 @@ function ShareTargetHandler() {
           <div className="space-y-3">
             <p role="alert" className="text-xs" style={{ color: 'var(--danger-text)' }}>{errorMsg}</p>
             <Link
-              href="/"
+              href="/app"
               className="inline-block px-4 py-2 rounded-xl surface-card text-[var(--text-primary)] text-xs font-semibold"
             >
               العودة للرئيسية
