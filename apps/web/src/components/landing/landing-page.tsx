@@ -1,7 +1,7 @@
 'use client';
 
 import { SensoryTheme } from '@adhd-sec-brain/shared';
-import { ArrowLeft, ChevronDown, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Linkedin, Lock, Mail, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { CSSProperties, useEffect, useState } from 'react';
 import { getStoredAuthToken } from '../../lib/api-client';
@@ -543,29 +543,79 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* Minimal Honest Footer */}
-      <footer className="border-t border-[var(--border-subtle)] py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-3">
-            <DihnLogo variant="lockup" size="sm" />
-            <span className="text-xs text-[var(--text-muted)]">
-              مساحة عربية هادئة للتركيز وتنظيم الأفكار.
-            </span>
+      {/* Minimal Honest Footer with Creator Credit & Contact */}
+      <footer className="border-t border-[var(--border-subtle)] py-10">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6">
+          <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
+            <div className="flex flex-col items-center gap-2 sm:items-start">
+              <div className="flex items-center gap-3">
+                <DihnLogo variant="lockup" size="sm" />
+                <span className="text-xs text-[var(--text-muted)]">
+                  مساحة عربية هادئة للتركيز وتنظيم الأفكار.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-[var(--text-secondary)]">
+              <Link
+                href="/register"
+                className="inline-flex min-h-[44px] items-center rounded-lg px-1 smooth-t hover:text-[var(--text-primary)]"
+              >
+                إنشاء حساب
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex min-h-[44px] items-center rounded-lg px-1 smooth-t hover:text-[var(--text-primary)]"
+              >
+                تسجيل الدخول
+              </Link>
+
+              <span
+                aria-hidden="true"
+                className="hidden h-4 w-px bg-[var(--border-subtle)] sm:inline-block"
+              />
+
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                تواصل معنا
+              </span>
+              <a
+                href="mailto:mohmedaref2003@gmail.com"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-1 smooth-t hover:text-[var(--text-primary)]"
+              >
+                <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>البريد الإلكتروني</span>
+              </a>
+              <a
+                href="https://www.linkedin.com/in/mohamed-aref31"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-1 smooth-t hover:text-[var(--text-primary)]"
+              >
+                <Linkedin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>LinkedIn</span>
+              </a>
+            </div>
           </div>
 
-          <div className="flex items-center gap-4 text-sm text-[var(--text-secondary)]">
-            <Link
-              href="/register"
-              className="inline-flex min-h-[44px] items-center smooth-t hover:text-[var(--text-primary)]"
+          <div className="flex flex-col items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-5 text-xs text-[var(--text-muted)] sm:flex-row">
+            <p className="inline-flex flex-wrap items-center justify-center gap-1">
+              <span>بواسطة</span>
+              <a
+                href="https://www.linkedin.com/in/mohamed-aref31"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center rounded-lg px-1 font-semibold text-[var(--text-secondary)] underline-offset-4 smooth-t hover:text-[var(--text-primary)] hover:underline"
+              >
+                محمد عارف
+              </a>
+            </p>
+            <a
+              href="mailto:mohmedaref2003@gmail.com"
+              dir="ltr"
+              className="inline-flex min-h-[44px] items-center rounded-lg px-1 text-[var(--text-secondary)] underline-offset-4 smooth-t hover:text-[var(--text-primary)] hover:underline"
             >
-              إنشاء حساب
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex min-h-[44px] items-center smooth-t hover:text-[var(--text-primary)]"
-            >
-              تسجيل الدخول
-            </Link>
+              mohmedaref2003@gmail.com
+            </a>
           </div>
         </div>
       </footer>

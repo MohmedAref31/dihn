@@ -1,6 +1,7 @@
 'use client';
 
 import { SensoryTheme } from '@adhd-sec-brain/shared';
+import { Github } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -72,7 +73,18 @@ export function LandingHeader({ activeTheme, onThemeChange }: LandingHeaderProps
           <DihnLogo variant="lockup" size="sm" />
         </Link>
 
-        <nav aria-label="التنقل الرئيسي" className="flex items-center gap-2 sm:gap-3">
+        <nav aria-label="التنقل الرئيسي" className="flex items-center gap-1 sm:gap-3">
+          <a
+            href="https://github.com/MohmedAref31/dihn"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="مستودع ذِهن على GitHub"
+            title="GitHub"
+            className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--text-secondary)] smooth-t hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
+          >
+            <Github className="h-[18px] w-[18px]" aria-hidden="true" />
+          </a>
+
           {/* Desktop quiet 3-theme sensory switcher */}
           <div
             role="group"
