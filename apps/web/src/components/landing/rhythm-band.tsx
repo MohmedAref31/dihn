@@ -2,8 +2,9 @@
 
 import { CoachingTone, EnergyState, SensoryTheme } from '@adhd-sec-brain/shared';
 import { Bell, Compass, Moon, Smartphone } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getEnergyGuidance, getGreeting } from '../../lib/coaching-copy';
+import { playSoftTick } from '../../lib/focus-chime';
 import { THEME_OPTIONS, applyThemeToDocument } from '../../lib/theme-engine';
 
 const TONE_OPTIONS: ReadonlyArray<{ value: CoachingTone; label: string }> = [
@@ -26,13 +27,33 @@ interface RhythmBandProps {
 export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
   const [tone, setTone] = useState<CoachingTone>(CoachingTone.WARM);
   const [energy, setEnergy] = useState<EnergyState>(EnergyState.HEAVY);
+  const [localHour, setLocalHour] = useState<number>(9);
+  const [prayerPreviewOn, setPrayerPreviewOn] = useState(false);
 
-  const greeting = getGreeting(tone, undefined, 9);
+  useEffect(() => {
+    setLocalHour(new Date().getHours());
+  }, []);
+
+  const greeting = getGreeting(tone, undefined, localHour);
   const guidance = getEnergyGuidance(tone, energy);
+
+  const quoteStyle =
+    energy === EnergyState.HEAVY
+      ? {
+          borderColor: 'var(--win-border)',
+          backgroundColor: 'var(--win-soft)',
+        }
+      : energy === EnergyState.FLOW
+        ? {
+            borderColor: 'var(--accent-border)',
+            backgroundColor: 'var(--accent-soft)',
+          }
+        : undefined;
 
   const handleSelectTheme = (theme: SensoryTheme) => {
     applyThemeToDocument(theme);
     onThemeChange(theme);
+    playSoftTick(true);
   };
 
   return (
@@ -73,9 +94,12 @@ export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
                       <button
                         key={opt.value}
                         type="button"
-                        onClick={() => setTone(opt.value)}
+                        onClick={() => {
+                          setTone(opt.value);
+                          playSoftTick(true);
+                        }}
                         aria-pressed={selected}
-                        className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold smooth-t ${
+                        className={`pressable min-h-[44px] rounded-xl px-4 text-sm font-semibold smooth-t ${
                           selected
                             ? 'border border-[var(--accent-border)] text-[var(--text-primary)]'
                             : 'border border-[var(--border-subtle)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -100,9 +124,12 @@ export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
                       <button
                         key={opt.value}
                         type="button"
-                        onClick={() => setEnergy(opt.value)}
+                        onClick={() => {
+                          setEnergy(opt.value);
+                          playSoftTick(true);
+                        }}
                         aria-pressed={selected}
-                        className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold smooth-t ${
+                        className={`pressable min-h-[44px] rounded-xl px-4 text-sm font-semibold smooth-t ${
                           selected
                             ? 'border border-[var(--win-border)] text-[var(--text-primary)]'
                             : 'border border-[var(--border-subtle)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -118,8 +145,10 @@ export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
             </div>
 
             <blockquote
+              key={`${tone}-${energy}-${localHour}`}
               aria-live="polite"
-              className="surface-panel rounded-2xl p-5 space-y-1.5"
+              className="surface-panel panel-in rounded-2xl p-5 space-y-1.5 smooth-t"
+              style={quoteStyle}
             >
               <p className="text-base font-bold text-[var(--text-primary)]">{greeting}</p>
               <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{guidance}</p>
@@ -135,7 +164,7 @@ export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
               >
                 <Compass className="h-5 w-5" style={{ color: 'var(--win-text)' }} aria-hidden="true" />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2.5 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold text-[var(--text-primary)]">
                     مرتكز الصلاة
@@ -151,6 +180,39 @@ export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
                   ثبّت جلسة تركيزك على وقت الصلاة القادمة مع هامش تحضير مريح.
                   التوقف المؤقت يحسب دقائق تركيزك الحقيقية دون أن يزحف بالموعد بعد الأذان.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrayerPreviewOn((v) => !v);
+                    playSoftTick(!prayerPreviewOn);
+                  }}
+                  aria-pressed={prayerPreviewOn}
+                  className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-3.5 text-xs font-semibold text-[var(--text-secondary)] smooth-t hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  style={
+                    prayerPreviewOn
+                      ? {
+                          borderColor: 'var(--win-border)',
+                          backgroundColor: 'var(--win-soft)',
+                          color: 'var(--win-text)',
+                        }
+                      : undefined
+                  }
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full"
+                    style={{
+                      backgroundColor: prayerPreviewOn
+                        ? 'var(--win)'
+                        : 'var(--text-muted)',
+                    }}
+                  />
+                  <span>
+                    {prayerPreviewOn
+                      ? 'تنتهي قبل العصر · هامش ١٠ د · التوقف لا يزحف بالوقت'
+                      : 'معاينة تثبيت جلسة قبل الصلاة'}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -179,7 +241,7 @@ export function RhythmBand({ activeTheme, onThemeChange }: RhythmBandProps) {
                         type="button"
                         onClick={() => handleSelectTheme(opt.value)}
                         aria-pressed={selected}
-                        className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold smooth-t ${
+                        className={`pressable inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold smooth-t ${
                           selected
                             ? 'border-[var(--accent-border)] text-[var(--text-primary)]'
                             : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getStoredAuthToken } from '../../lib/api-client';
+import { playSoftTick } from '../../lib/focus-chime';
 import {
   THEME_OPTIONS,
   applyThemeToDocument,
@@ -40,7 +41,22 @@ export function LandingHeader({ activeTheme, onThemeChange }: LandingHeaderProps
   const handleSelectTheme = (theme: SensoryTheme) => {
     applyThemeToDocument(theme);
     onThemeChange?.(theme);
+    playSoftTick(true);
   };
+
+  const handleCycleTheme = () => {
+    const idx = THEME_OPTIONS.findIndex((o) => o.value === activeTheme);
+    const next = THEME_OPTIONS[(idx + 1) % THEME_OPTIONS.length];
+    handleSelectTheme(next.value);
+  };
+
+  const currentOpt =
+    THEME_OPTIONS.find((o) => o.value === activeTheme) ?? THEME_OPTIONS[0];
+  const nextOpt =
+    THEME_OPTIONS[
+      (THEME_OPTIONS.findIndex((o) => o.value === activeTheme) + 1) %
+        THEME_OPTIONS.length
+    ];
 
   return (
     <header
@@ -57,7 +73,7 @@ export function LandingHeader({ activeTheme, onThemeChange }: LandingHeaderProps
         </Link>
 
         <nav aria-label="التنقل الرئيسي" className="flex items-center gap-2 sm:gap-3">
-          {/* Quiet 3-theme sensory switcher */}
+          {/* Desktop quiet 3-theme sensory switcher */}
           <div
             role="group"
             aria-label="اختيار الثيم الحسي"
@@ -89,6 +105,23 @@ export function LandingHeader({ activeTheme, onThemeChange }: LandingHeaderProps
               );
             })}
           </div>
+
+          {/* Mobile single-button sensory theme cycler */}
+          <button
+            type="button"
+            onClick={handleCycleTheme}
+            aria-label={`تبديل الثيم إلى ${nextOpt.label}`}
+            title={`الثيم الحالي: ${currentOpt.label}`}
+            className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-pill)] sm:hidden"
+          >
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 rounded-full border border-black/15 smooth-t"
+              style={{
+                background: `linear-gradient(135deg, ${currentOpt.swatches[0]} 50%, ${currentOpt.swatches[2]} 50%)`,
+              }}
+            />
+          </button>
 
           {!hasToken ? (
             <Link

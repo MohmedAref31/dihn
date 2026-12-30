@@ -523,6 +523,21 @@ body {
   display: none;
 }
 
+@keyframes landingFadeUp {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.landing-fade-up {
+  animation: landingFadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .smooth-t,
   .check-pop,
@@ -537,6 +552,7 @@ body {
   .check-draw,
   .spark-particle,
   .bar-grow,
+  .landing-fade-up,
   .workspace-shell::before {
     transition: none !important;
     animation: none !important;

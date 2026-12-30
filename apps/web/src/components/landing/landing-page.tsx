@@ -3,14 +3,194 @@
 import { SensoryTheme } from '@adhd-sec-brain/shared';
 import { ArrowLeft, ChevronDown, Lock, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { getStoredAuthToken } from '../../lib/api-client';
+import { playBreathingCompleteChime, playSoftTick } from '../../lib/focus-chime';
 import { applyThemeToDocument, getCachedTheme } from '../../lib/theme-engine';
 import { DihnLogo } from '../dihn-logo';
 import { HeroInteractivePreview } from './hero-interactive-preview';
 import { CALM_LOOP_STEPS, FAQ_ITEMS } from './landing-data';
 import { LandingHeader } from './landing-header';
 import { RhythmBand } from './rhythm-band';
+
+const CLOSE_10_ITEMS = ['مراجعة الأخطاء', 'تصدير الملف', 'إرسال المسودة'] as const;
+
+const RESET_ACTIONS = [
+  {
+    id: 'keep',
+    label: 'أبقِها لليوم',
+    reply: 'بقيت في يومك بهدوء — تذكّر أن خطوة واحدة تكفي.',
+  },
+  {
+    id: 'later',
+    label: 'انقلها لاحقاً',
+    reply: 'نُقلت بعيداً عن نظرك حتى يعود لها الوقت المناسب.',
+  },
+  {
+    id: 'vault',
+    label: 'احفظها في الخزنة',
+    reply: 'محفوظة بأمان في خزنة الذاكرة، ولن تضيع إذا احتجتها.',
+  },
+  {
+    id: 'letgo',
+    label: 'اتركها',
+    reply: 'تم التخلي عنها بسلام — حذف ما لم يعد يهمك شجاعة، لا تقصير.',
+  },
+] as const;
+
+const SANCTUARY_WHISPERS = [
+  'خطوة دقيقتين اليوم تغلب خطة مثالية مؤجلة.',
+  'التشتّت ليس تقصيراً منك — نظامك فقط كان بحاجة لهدوء.',
+  'العودة بعد الانقطاع بداية جديدة، وليست سلسلة مكسورة.',
+] as const;
+
+function Close10Visual() {
+  const [checked, setChecked] = useState<boolean[]>([false, false, false]);
+  const allDone = checked.every(Boolean);
+
+  const toggle = (index: number) => {
+    setChecked((prev) => {
+      const next = [...prev];
+      next[index] = !next[index];
+      playSoftTick(next[index]);
+      return next;
+    });
+  };
+
+  return (
+    <div
+      className={`surface-panel rounded-2xl p-5 space-y-3 text-xs smooth-t ${
+        allDone ? 'celebrate-glow' : ''
+      }`}
+      style={allDone ? { borderColor: 'var(--win-border)' } : undefined}
+    >
+      <div className="flex items-center justify-between text-[var(--text-muted)]">
+        <span>نقطة حفظ</span>
+        <span style={{ color: allDone ? 'var(--win-text)' : 'var(--amber-text)' }}>
+          {allDone ? 'مكتملة ✓' : 'آخر ١٠٪'}
+        </span>
+      </div>
+      <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+        «توقفت عند الفقرة الثانية — الخطوة القادمة عند العودة: إضافة المثال الأخير فقط.»
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {CLOSE_10_ITEMS.map((label, idx) => {
+          const isChecked = checked[idx];
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => toggle(idx)}
+              aria-pressed={isChecked}
+              className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-xs font-medium smooth-t"
+              style={
+                isChecked
+                  ? {
+                      borderColor: 'var(--win-border)',
+                      backgroundColor: 'var(--win-soft)',
+                      color: 'var(--win-text)',
+                    }
+                  : {
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-pill)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded border"
+                style={{
+                  borderColor: isChecked ? 'var(--win)' : 'var(--border-strong)',
+                  backgroundColor: isChecked ? 'var(--win)' : 'transparent',
+                  color: 'var(--win-on)',
+                }}
+              >
+                {isChecked ? (
+                  <svg
+                    viewBox="0 0 16 16"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 8.5l3 3L13 4.5" className="check-draw" />
+                  </svg>
+                ) : null}
+              </span>
+              <span className={isChecked ? 'line-through opacity-85' : ''}>
+                {label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div aria-live="polite" className="min-h-[18px]">
+        {allDone ? (
+          <p className="panel-in font-semibold" style={{ color: 'var(--win-text)' }}>
+            اكتملت آخر ١٠٪ — انتهت المهمة بهدوء.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ZeroShameResetVisual() {
+  const [selectedId, setSelectedId] = useState<string>(RESET_ACTIONS[0].id);
+  const selected =
+    RESET_ACTIONS.find((a) => a.id === selectedId) ?? RESET_ACTIONS[0];
+
+  return (
+    <div className="surface-panel rounded-2xl p-5 space-y-3 text-xs">
+      <div className="flex items-center justify-between text-[var(--text-muted)]">
+        <span>بداية اليوم المنطقي: ٤:٠٠ فجراً</span>
+        <span style={{ color: 'var(--win-text)' }}>٠ سلاسل</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {RESET_ACTIONS.map((action) => {
+          const active = action.id === selectedId;
+          return (
+            <button
+              key={action.id}
+              type="button"
+              onClick={() => {
+                setSelectedId(action.id);
+                playSoftTick(true);
+              }}
+              aria-pressed={active}
+              className="pressable min-h-[44px] rounded-xl border px-3 text-xs font-semibold smooth-t"
+              style={
+                active
+                  ? {
+                      borderColor: 'var(--win-border)',
+                      backgroundColor: 'var(--win-soft)',
+                      color: 'var(--text-primary)',
+                    }
+                  : {
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-pill)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              {action.label}
+            </button>
+          );
+        })}
+      </div>
+      <p
+        key={selected.id}
+        aria-live="polite"
+        className="panel-in pt-1 text-xs leading-relaxed text-[var(--text-secondary)]"
+      >
+        {selected.reply}
+      </p>
+    </div>
+  );
+}
 
 function StepVisual({ stepId }: { stepId: string }) {
   switch (stepId) {
@@ -67,74 +247,17 @@ function StepVisual({ stepId }: { stepId: string }) {
         </div>
       );
     case 'protect':
-      return (
-        <div className="surface-panel rounded-2xl p-5 space-y-3 text-xs">
-          <div className="flex items-center justify-between text-[var(--text-muted)]">
-            <span>نقطة حفظ</span>
-            <span style={{ color: 'var(--amber-text)' }}>آخر ١٠٪</span>
-          </div>
-          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-            «توقفت عند الفقرة الثانية — الخطوة القادمة عند العودة: إضافة المثال الأخير فقط.»
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {['مراجعة الأخطاء', 'تصدير الملف', 'إرسال المسودة'].map((label) => (
-              <span
-                key={label}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-[var(--text-secondary)]"
-                style={{ backgroundColor: 'var(--bg-pill)' }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-3 w-3 rounded border border-[var(--border-strong)]"
-                />
-                {label}
-              </span>
-            ))}
-          </div>
-        </div>
-      );
+      return <Close10Visual />;
     case 'return':
     default:
-      return (
-        <div className="surface-panel rounded-2xl p-5 space-y-3 text-xs">
-          <div className="flex items-center justify-between text-[var(--text-muted)]">
-            <span>بداية اليوم المنطقي: ٤:٠٠ فجراً</span>
-            <span style={{ color: 'var(--win-text)' }}>٠ سلاسل</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <span
-              className="rounded-lg border border-[var(--win-border)] px-3 py-1.5 font-semibold text-[var(--text-primary)]"
-              style={{ backgroundColor: 'var(--win-soft)' }}
-            >
-              أبقِها لليوم
-            </span>
-            <span
-              className="rounded-lg px-3 py-1.5 font-medium text-[var(--text-secondary)]"
-              style={{ backgroundColor: 'var(--bg-pill)' }}
-            >
-              انقلها لاحقاً
-            </span>
-            <span
-              className="rounded-lg px-3 py-1.5 font-medium text-[var(--text-secondary)]"
-              style={{ backgroundColor: 'var(--bg-pill)' }}
-            >
-              احفظها في الخزنة
-            </span>
-            <span
-              className="rounded-lg px-3 py-1.5 font-medium text-[var(--text-muted)]"
-              style={{ backgroundColor: 'var(--bg-pill)' }}
-            >
-              اتركها
-            </span>
-          </div>
-        </div>
-      );
+      return <ZeroShameResetVisual />;
   }
 }
 
 export function LandingPage() {
   const [activeTheme, setActiveTheme] = useState<SensoryTheme>(SensoryTheme.OBSIDIAN);
   const [hasToken, setHasToken] = useState(false);
+  const [whisperIdx, setWhisperIdx] = useState<number | null>(null);
 
   useEffect(() => {
     const cached = getCachedTheme();
@@ -147,6 +270,13 @@ export function LandingPage() {
   const primaryHref = hasToken ? '/app' : '/register';
   const primaryLabel = hasToken ? 'افتح مساحتك' : 'ابدأ مساحتك مجاناً';
 
+  const handleWhisperClick = () => {
+    setWhisperIdx((prev) =>
+      prev === null ? 0 : (prev + 1) % SANCTUARY_WHISPERS.length,
+    );
+    playBreathingCompleteChime();
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <LandingHeader activeTheme={activeTheme} onThemeChange={setActiveTheme} />
@@ -158,8 +288,11 @@ export function LandingPage() {
           className="mx-auto max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pb-28 sm:pt-16 lg:pt-20"
         >
           <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-14">
-            <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-muted)]">
+            <div className="min-w-0 lg:col-span-6 space-y-6">
+              <div
+                className="landing-fade-up inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-muted)]"
+                style={{ '--enter-delay': '0ms' } as CSSProperties}
+              >
                 <span
                   aria-hidden="true"
                   className="h-1.5 w-1.5 rounded-full"
@@ -170,28 +303,41 @@ export function LandingPage() {
 
               <h1
                 id="hero-heading"
-                className="text-3xl font-bold leading-[1.28] text-[var(--text-primary)] sm:text-4xl lg:text-[2.75rem]"
+                className="landing-fade-up text-3xl font-bold leading-[1.28] text-[var(--text-primary)] sm:text-4xl lg:text-[2.75rem]"
+                style={{ '--enter-delay': '60ms' } as CSSProperties}
               >
                 حين تزدحم الأفكار ويصعب البدء،
-                <span className="mt-3 block font-ruqaa text-[1.16em] font-normal leading-[1.35]" style={{ color: 'var(--accent-text)' }}>
+                <span
+                  className="mt-3 block font-ruqaa text-[1.16em] font-normal leading-[1.35]"
+                  style={{ color: 'var(--accent-text)' }}
+                >
                   خطوة واحدة هادئة تكفي
                 </span>
               </h1>
 
-              <p className="max-w-xl text-base leading-[1.85] text-[var(--text-secondary)] sm:text-lg">
+              <p
+                className="landing-fade-up max-w-xl text-base leading-[1.85] text-[var(--text-secondary)] sm:text-lg"
+                style={{ '--enter-delay': '120ms' } as CSSProperties}
+              >
                 <strong className="font-bold text-[var(--text-primary)]">ذِهن</strong>{' '}
                 عقل ثانٍ هادئ ومبني لعقول <span dir="ltr">ADHD</span> — ولكل ذهن مثقل بالمهام.
                 يفرّغ الفوضى من رأسك، يضع أمامك مهمة واحدة الآن، ويساعدك على البدء بدقيقتين
                 والاستئناف بلا ذنب.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div
+                className="landing-fade-up flex flex-wrap items-center gap-3 pt-1"
+                style={{ '--enter-delay': '170ms' } as CSSProperties}
+              >
                 <Link
                   href={primaryHref}
-                  className="cta-primary pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold sm:text-base"
+                  className="group cta-primary pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold sm:text-base"
                 >
                   <span>{primaryLabel}</span>
-                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <ArrowLeft
+                    className="h-4 w-4 shrink-0 smooth-t group-hover:-translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Link>
 
                 <a
@@ -202,12 +348,18 @@ export function LandingPage() {
                 </a>
               </div>
 
-              <p className="text-xs font-medium text-[var(--text-muted)] sm:text-sm">
+              <p
+                className="landing-fade-up text-xs font-medium text-[var(--text-muted)] sm:text-sm"
+                style={{ '--enter-delay': '210ms' } as CSSProperties}
+              >
                 مجاني تماماً · بدون بطاقة · يعمل فوراً بدون إعدادات معقدة
               </p>
             </div>
 
-            <div className="lg:col-span-6">
+            <div
+              className="landing-fade-up min-w-0 lg:col-span-6"
+              style={{ '--enter-delay': '140ms' } as CSSProperties}
+            >
               <HeroInteractivePreview />
             </div>
           </div>
@@ -337,18 +489,38 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Calm Final CTA */}
+        {/* Calm Final CTA with quiet sanctuary whisper Easter egg */}
         <section
           aria-labelledby="cta-heading"
           className="mx-auto max-w-4xl px-4 pb-24 pt-6 sm:px-6"
         >
           <div className="surface-monolith rounded-[32px] px-6 py-12 text-center sm:px-12 sm:py-16">
-            <p className="font-ruqaa text-3xl leading-none" style={{ color: 'var(--accent-text)' }}>
+            <button
+              type="button"
+              onClick={handleWhisperClick}
+              aria-label="رسالة هدوء من ذِهن"
+              title="اضغط لرسالة هدوء"
+              className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-3 font-ruqaa text-3xl leading-none smooth-t hover:opacity-85"
+              style={{ color: 'var(--accent-text)' }}
+            >
               ذِهن
-            </p>
+            </button>
+
+            <div aria-live="polite" className="min-h-[22px] mt-1">
+              {whisperIdx !== null ? (
+                <p
+                  key={whisperIdx}
+                  className="panel-in text-xs font-medium"
+                  style={{ color: 'var(--win-text)' }}
+                >
+                  {SANCTUARY_WHISPERS[whisperIdx]}
+                </p>
+              ) : null}
+            </div>
+
             <h2
               id="cta-heading"
-              className="mt-4 text-2xl font-bold leading-snug text-[var(--text-primary)] sm:text-3xl"
+              className="mt-3 text-2xl font-bold leading-snug text-[var(--text-primary)] sm:text-3xl"
             >
               لا تحتاج ترتيب كل شيء اليوم.
             </h2>
@@ -358,10 +530,13 @@ export function LandingPage() {
             <div className="mt-7 flex justify-center">
               <Link
                 href={primaryHref}
-                className="cta-primary pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-7 text-sm font-bold sm:text-base"
+                className="group cta-primary pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-7 text-sm font-bold sm:text-base"
               >
                 <span>{primaryLabel}</span>
-                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <ArrowLeft
+                  className="h-4 w-4 shrink-0 smooth-t group-hover:-translate-x-1"
+                  aria-hidden="true"
+                />
               </Link>
             </div>
           </div>
